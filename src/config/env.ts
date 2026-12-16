@@ -12,6 +12,11 @@ if (!mongoUri) {
   throw new Error("MONGODB_URI is required. Add it to Backend/.env.");
 }
 
+const mongoDnsServers = (process.env.MONGODB_DNS_SERVERS ?? "")
+  .split(",")
+  .map((server) => server.trim())
+  .filter(Boolean);
+
 const betterAuthSecret = process.env.BETTER_AUTH_SECRET;
 
 if (!betterAuthSecret || betterAuthSecret.length < 32) {
@@ -32,6 +37,7 @@ if (clientUrls.length === 0) {
 export const env = {
   port,
   mongoUri,
+  mongoDnsServers,
   betterAuthSecret,
   betterAuthUrl,
   clientUrls,

@@ -26,8 +26,8 @@ The API starts on port `5000` by default. `GET /api/health` reports the API and 
 
 ## Configuration
 
-Copy `.env.example` to `.env`. Keep real credentials out of source control; `.env` is ignored by Git. Generate a secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. `CLIENT_URLS` accepts a comma-separated list of allowed frontend origins.
+Copy `.env.example` to `.env`. Keep real credentials out of source control; `.env` is ignored by Git. Generate a secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. `CLIENT_URLS` accepts a comma-separated list of allowed frontend origins. Normally, leave `MONGODB_DNS_SERVERS` empty to use Node's configured DNS. If Node's resolver is pointed at a non-working local DNS proxy, set it to reachable DNS server IPs separated by commas; `setServers` takes effect before MongoDB connections start.
 
 Feature modules belong in `src/modules`, with routes, controllers, services, and Mongoose models kept together by feature.
 
-The BetterAuth user model includes `role`, `phone`, `district`, `address`, `farmName`, and `isVerified`. New users default to role `user` and `isVerified: false`. Signup accepts only `user` or `operator` roles; `isVerified` and admin-role assignment are server-controlled.
+The BetterAuth user model includes `role`, `phone`, `district`, `address`, `farmName`, and `isVerified`. New users default to role `user` and `isVerified: false`; invalid requested roles are normalized to `user`, and clients cannot set verification status. Sign-up enforces a password of at least six characters with uppercase and lowercase letters. Operator sign-up requires a farm/group name.
