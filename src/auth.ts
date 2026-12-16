@@ -1,3 +1,4 @@
+import { dash } from "@better-auth/infra";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -15,6 +16,7 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 6,
   },
+  plugins: [dash({ apiKey: env.betterAuthApiKey })],
   hooks: {
     before: createAuthMiddleware(async (context) => {
       if (context.path !== "/sign-up/email") {

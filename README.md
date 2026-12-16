@@ -9,13 +9,15 @@ npm install
 Copy-Item .env.example .env
 ```
 
-Set `MONGODB_URI` and a unique `BETTER_AUTH_SECRET` (at least 32 characters) in `.env`, then run:
+Set `MONGODB_URI`, a unique `BETTER_AUTH_SECRET` (at least 32 characters), and the Infra project's `BETTER_AUTH_API_KEY` in `.env`, then run:
 
 ```powershell
 npm run dev
 ```
 
-The API starts on port `5000` by default. `GET /api/health` reports the API and MongoDB connection status. BetterAuth endpoints are mounted under `/api/auth`, with `CLIENT_URLS` configured as trusted origins.
+The API starts on port `5000` by default. `GET /api/health` reports the API and MongoDB connection status. BetterAuth endpoints are mounted under `/api/auth`, with `CLIENT_URLS` configured as trusted origins. Better Auth's Infra `dash()` plugin uses `BETTER_AUTH_API_KEY`; restart the backend after setting or changing it.
+
+`src/app.ts` default-exports the Express app for Vercel. Vercel environment variables must be configured in the project settings; `src/server.ts` is the local development entry point.
 
 ## Scripts
 

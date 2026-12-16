@@ -23,6 +23,8 @@ if (!betterAuthSecret || betterAuthSecret.length < 32) {
   throw new Error("BETTER_AUTH_SECRET must be at least 32 characters long.");
 }
 
+const betterAuthApiKey = process.env.BETTER_AUTH_API_KEY;
+
 const betterAuthUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:5000";
 
 const clientUrls = (process.env.CLIENT_URLS ?? "http://localhost:3000")
@@ -39,6 +41,7 @@ export const env = {
   mongoUri,
   mongoDnsServers,
   betterAuthSecret,
+  betterAuthApiKey,
   betterAuthUrl,
   clientUrls,
 };

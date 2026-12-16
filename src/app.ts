@@ -2,10 +2,11 @@ import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./auth.js";
+import { connectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 import { healthRoute } from "./modules/health/health.route.js";
 
-export const app = express();
+const app = express();
 
 app.use(
   cors({
@@ -13,6 +14,14 @@ app.use(
     credentials: true,
   }),
 );
+app.use(async (_request, _response, next) => {
+  try {
+    await connectDatabase();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 app.all("/api/auth/*splat", toNodeHandler(auth));
 app.use(express.json({ limit: "1mb" }));
 
@@ -30,3 +39,5 @@ const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => 
 };
 
 app.use(errorHandler);
+
+export default app;
