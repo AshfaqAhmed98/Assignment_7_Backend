@@ -12,6 +12,14 @@ if (!mongoUri) {
   throw new Error("MONGODB_URI is required. Add it to Backend/.env.");
 }
 
+const betterAuthSecret = process.env.BETTER_AUTH_SECRET;
+
+if (!betterAuthSecret || betterAuthSecret.length < 32) {
+  throw new Error("BETTER_AUTH_SECRET must be at least 32 characters long.");
+}
+
+const betterAuthUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:5000";
+
 const clientUrls = (process.env.CLIENT_URLS ?? "http://localhost:3000")
   .split(",")
   .map((url) => url.trim())
@@ -24,5 +32,7 @@ if (clientUrls.length === 0) {
 export const env = {
   port,
   mongoUri,
+  betterAuthSecret,
+  betterAuthUrl,
   clientUrls,
 };

@@ -1,6 +1,6 @@
 # KrishiHaat Backend
 
-The backend is a TypeScript API built with Node.js, Express, and Mongoose.
+The backend is a TypeScript API built with Node.js, Express, and Mongoose. BetterAuth handles authentication using its MongoDB adapter.
 
 ## Setup
 
@@ -9,13 +9,13 @@ npm install
 Copy-Item .env.example .env
 ```
 
-Set `MONGODB_URI` in `.env` to your MongoDB connection string, then run:
+Set `MONGODB_URI` and a unique `BETTER_AUTH_SECRET` (at least 32 characters) in `.env`, then run:
 
 ```powershell
 npm run dev
 ```
 
-The API starts on port `5000` by default. `GET /api/health` reports the API and MongoDB connection status.
+The API starts on port `5000` by default. `GET /api/health` reports the API and MongoDB connection status. BetterAuth endpoints are mounted under `/api/auth`, with `CLIENT_URLS` configured as trusted origins.
 
 ## Scripts
 
@@ -26,6 +26,8 @@ The API starts on port `5000` by default. `GET /api/health` reports the API and 
 
 ## Configuration
 
-Copy `.env.example` to `.env`. Keep real credentials out of source control; `.env` is ignored by Git. `CLIENT_URLS` accepts a comma-separated list of allowed frontend origins.
+Copy `.env.example` to `.env`. Keep real credentials out of source control; `.env` is ignored by Git. Generate a secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. `CLIENT_URLS` accepts a comma-separated list of allowed frontend origins.
 
 Feature modules belong in `src/modules`, with routes, controllers, services, and Mongoose models kept together by feature.
+
+The BetterAuth user model includes `role`, `phone`, `district`, `address`, `farmName`, and `isVerified`. New users default to role `user` and `isVerified: false`. Signup accepts only `user` or `operator` roles; `isVerified` and admin-role assignment are server-controlled.

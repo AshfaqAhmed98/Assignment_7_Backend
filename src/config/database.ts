@@ -1,7 +1,8 @@
 import mongoose from "mongoose";
-import { env } from "./env";
+import { authMongoClient } from "./auth-database.js";
+import { env } from "./env.js";
 
 export async function connectDatabase(): Promise<void> {
-  await mongoose.connect(env.mongoUri);
+  await Promise.all([mongoose.connect(env.mongoUri), authMongoClient.connect()]);
   console.log("Connected to MongoDB.");
 }

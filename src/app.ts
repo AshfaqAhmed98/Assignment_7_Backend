@@ -1,7 +1,9 @@
 import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
-import { env } from "./config/env";
-import { healthRoute } from "./modules/health/health.route";
+import { toNodeHandler } from "better-auth/node";
+import { auth } from "./auth.js";
+import { env } from "./config/env.js";
+import { healthRoute } from "./modules/health/health.route.js";
 
 export const app = express();
 
@@ -11,6 +13,7 @@ app.use(
     credentials: true,
   }),
 );
+app.all("/api/auth/*splat", toNodeHandler(auth));
 app.use(express.json({ limit: "1mb" }));
 
 app.use("/api/health", healthRoute);
