@@ -19,7 +19,7 @@ The API starts on port `5000` by default. `GET /api/health` reports the API and 
 
 `src/app.ts` default-exports the Express app for Vercel. Vercel environment variables must be configured in the project settings; `src/server.ts` is the local development entry point.
 
-Google sign-in is enabled when both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. In Google Cloud Console, add the authorized redirect URI `http://localhost:5000/api/auth/callback/google` for local development and `https://<backend-domain>/api/auth/callback/google` for deployment. Set the same credentials in the backend host's environment variables.
+Google sign-in is enabled when both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Auth requests should be reverse-proxied by the frontend so OAuth cookies stay first-party. Set `BETTER_AUTH_URL` to the frontend origin (for example, `http://localhost:3000` locally or `https://<frontend-domain>` in production), and include that origin in `CLIENT_URLS`. In Google Cloud Console, add the authorized redirect URI `http://localhost:3000/api/auth/callback/google` locally and `https://<frontend-domain>/api/auth/callback/google` in production. Set both Google credentials in the backend host's environment variables.
 
 ## Scripts
 
