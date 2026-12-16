@@ -16,6 +16,16 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 6,
   },
+  ...(env.googleClientId && env.googleClientSecret
+    ? {
+        socialProviders: {
+          google: {
+            clientId: env.googleClientId,
+            clientSecret: env.googleClientSecret,
+          },
+        },
+      }
+    : {}),
   plugins: [dash({ apiKey: env.betterAuthApiKey })],
   hooks: {
     before: createAuthMiddleware(async (context) => {

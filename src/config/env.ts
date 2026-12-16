@@ -25,6 +25,13 @@ if (!betterAuthSecret || betterAuthSecret.length < 32) {
 
 const betterAuthApiKey = process.env.BETTER_AUTH_API_KEY;
 
+const googleClientId = process.env.GOOGLE_CLIENT_ID;
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+
+if (Boolean(googleClientId) !== Boolean(googleClientSecret)) {
+  throw new Error("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together.");
+}
+
 const betterAuthUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:5000";
 
 const clientUrls = (process.env.CLIENT_URLS ?? "http://localhost:3000")
@@ -42,6 +49,8 @@ export const env = {
   mongoDnsServers,
   betterAuthSecret,
   betterAuthApiKey,
+  googleClientId,
+  googleClientSecret,
   betterAuthUrl,
   clientUrls,
 };
