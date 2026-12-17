@@ -55,6 +55,8 @@ if (sslCommerzLiveValue !== "true" && sslCommerzLiveValue !== "false") {
 }
 
 const publicApiUrl = process.env.PUBLIC_API_URL?.replace(/\/+$/, "");
+const geminiApiKey = process.env.GEMINI_API_KEY;
+const geminiModel = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
 
 export const env = {
   port,
@@ -70,4 +72,6 @@ export const env = {
   sslCommerzStorePassword,
   sslCommerzIsLive: sslCommerzLiveValue === "true",
   publicApiUrl,
+  geminiApiKey,
+  geminiModel,
 };

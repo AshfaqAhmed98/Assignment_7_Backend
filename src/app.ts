@@ -4,6 +4,7 @@ import { toNodeHandler } from "better-auth/node";
 import { auth } from "./auth.js";
 import { connectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
+import { aiRoute } from "./modules/ai/ai.route.js";
 import { batchRoute } from "./modules/batches/batch.route.js";
 import { dashboardRoute } from "./modules/dashboard/dashboard.route.js";
 import { healthRoute } from "./modules/health/health.route.js";
@@ -31,6 +32,7 @@ app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false }));
 
 app.use("/api/health", healthRoute);
+app.use("/api/ai", aiRoute);
 app.use("/api/batches", batchRoute);
 app.use("/api/dashboard", dashboardRoute);
 app.use("/api/orders", orderRoute);
