@@ -14,8 +14,16 @@ export interface HarvestBatch {
   minimumOrderKg?: number;
   deliveryCharge?: number;
   farmName: string;
+  operatorId?: string;
   operatorName?: string;
-  status: "open" | "closed" | "completed";
+  operatorEmail?: string;
+  status:
+    | "open"
+    | "closed"
+    | "completed"
+    | "dispatched"
+    | "delivered"
+    | "cancelled";
   isDemo?: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -36,10 +44,12 @@ const batchSchema = new Schema<HarvestBatch>(
     minimumOrderKg: { type: Number, default: 1, min: 0 },
     deliveryCharge: { type: Number, default: 0, min: 0 },
     farmName: { type: String, required: true, trim: true },
+    operatorId: { type: String, index: true },
     operatorName: { type: String, trim: true },
+    operatorEmail: { type: String, lowercase: true, trim: true },
     status: {
       type: String,
-      enum: ["open", "closed", "completed"],
+      enum: ["open", "closed", "completed", "dispatched", "delivered", "cancelled"],
       default: "open",
       required: true,
     },

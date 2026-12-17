@@ -1,6 +1,7 @@
 import { env } from "../../config/env.js";
 import { PaymentModel } from "./payment.model.js";
 import { OrderModel, type HarvestOrder } from "../orders/order.model.js";
+import { BatchModel } from "../batches/batch.model.js";
 import { z } from "zod";
 
 const validationResponseSchema = z.object({
@@ -52,14 +53,84 @@ export async function validateSslCommerzPayment(
 }
 
 export async function markOrderPaid(tranId: string): Promise<void> {
-  await Promise.all([
-    OrderModel.updateOne(
-      { tranId, paymentStatus: { $ne: "paid" } },
-      { $set: { status: "confirmed", paymentStatus: "paid" } },
-    ).exec(),
-    PaymentModel.updateOne(
-      { tranId, status: { $ne: "VALID" } },
+  const order = await OrderModel.findOne({ tranId }).lean().exec();
+  if (!order) return;
+
+  const markForRefund = async () => {
+    await Promise.all([
+      OrderModel.updateOne(
+        { tranId },
+        { $set: { status: "cancelled", paymentStatus: "refund_pending" } },
+      ).exec(),
+      PaymentModel.updateOne(
+        { tranId },
+        { $set: { status: "REFUND_PENDING" } },
+      ).exec(),
+    ]);
+  };
+
+  if (order.status === "cancelled" || order.paymentStatus === "refund_pending") {
+    await markForRefund();
+    return;
+  }
+
+  if (order.paymentStatus === "paid") {
+    await PaymentModel.updateOne(
+      { tranId, status: { $ne: "REFUND_PENDING" } },
       { $set: { status: "VALID" } },
-    ).exec(),
+    ).exec();
+    return;
+  }
+
+  const batch = await BatchModel.findById(order.batchId)
+    .select("status")
+    .lean()
+    .exec();
+  if (!batch || batch.status !== "open") {
+    await markForRefund();
+    return;
+  }
+
+  await OrderModel.updateOne(
+    {
+      tranId,
+      status: { $ne: "cancelled" },
+      paymentStatus: { $nin: ["paid", "refund_pending"] },
+    },
+    { $set: { status: "confirmed", paymentStatus: "paid" } },
+  ).exec();
+
+  const [settledOrder, currentBatch] = await Promise.all([
+    OrderModel.findOne({ tranId }).lean().exec(),
+    BatchModel.findById(order.batchId).select("status").lean().exec(),
   ]);
+  if (
+    !settledOrder ||
+    settledOrder.status === "cancelled" ||
+    settledOrder.paymentStatus === "refund_pending" ||
+    !currentBatch ||
+    currentBatch.status !== "open"
+  ) {
+    await markForRefund();
+    return;
+  }
+
+  await PaymentModel.updateOne(
+    { tranId, status: { $ne: "REFUND_PENDING" } },
+    { $set: { status: "VALID" } },
+  ).exec();
+
+  const [latestOrder, latestBatch] = await Promise.all([
+    OrderModel.findOne({ tranId }).lean().exec(),
+    BatchModel.findById(order.batchId).select("status").lean().exec(),
+  ]);
+  if (
+    !latestOrder ||
+    latestOrder.status === "cancelled" ||
+    latestOrder.paymentStatus === "refund_pending" ||
+    !latestBatch ||
+    latestBatch.status !== "open"
+  ) {
+    await markForRefund();
+  }
 }

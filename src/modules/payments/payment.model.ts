@@ -1,6 +1,11 @@
 import mongoose, { Schema } from "mongoose";
 
-export type PaymentRecordStatus = "PENDING" | "VALID" | "FAILED" | "CANCELLED";
+export type PaymentRecordStatus =
+  | "PENDING"
+  | "VALID"
+  | "FAILED"
+  | "CANCELLED"
+  | "REFUND_PENDING";
 
 export interface PaymentRecord {
   orderId: string;
@@ -28,7 +33,7 @@ const paymentSchema = new Schema<PaymentRecord>(
     method: { type: String, enum: ["SSLCommerz"], default: "SSLCommerz", required: true },
     status: {
       type: String,
-      enum: ["PENDING", "VALID", "FAILED", "CANCELLED"],
+      enum: ["PENDING", "VALID", "FAILED", "CANCELLED", "REFUND_PENDING"],
       default: "PENDING",
       required: true,
     },
