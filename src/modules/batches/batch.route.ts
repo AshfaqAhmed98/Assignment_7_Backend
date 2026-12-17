@@ -1,6 +1,10 @@
 import { Router } from "express";
-import { listLatestOpenBatches } from "./batch.controller.js";
+import {
+  listFeaturedOpenBatches,
+  listOpenBatches,
+} from "./batch.controller.js";
 
 export const batchRoute = Router();
 
-batchRoute.get("/", listLatestOpenBatches);
+batchRoute.get("/featured", listFeaturedOpenBatches);
+batchRoute.get("/", listOpenBatches);

@@ -1,10 +1,18 @@
 import type { Request, Response } from "express";
-import { getLatestOpenBatches } from "./batch.service.js";
+import { getFeaturedOpenBatches, getOpenBatches } from "./batch.service.js";
 
-export async function listLatestOpenBatches(
+export async function listOpenBatches(
   _request: Request,
   response: Response,
 ): Promise<void> {
-  const batches = await getLatestOpenBatches();
+  const batches = await getOpenBatches();
+  response.json({ batches });
+}
+
+export async function listFeaturedOpenBatches(
+  _request: Request,
+  response: Response,
+): Promise<void> {
+  const batches = await getFeaturedOpenBatches();
   response.json({ batches });
 }

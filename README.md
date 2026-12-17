@@ -36,4 +36,4 @@ Feature modules belong in `src/modules`, with routes, controllers, services, and
 
 The BetterAuth user model includes `role`, `phone`, `district`, `address`, `farmName`, and `isVerified`. New users default to role `user` and `isVerified: false`; invalid requested roles are normalized to `user`, and clients cannot set verification status. Sign-up enforces a password of at least six characters with uppercase and lowercase letters. Operator sign-up requires a farm/group name.
 
-`GET /api/batches` returns up to six most recently created harvest batches with `status: "open"` and `availableKg > 0`. Batch documents use `title`, `cropName`, `imageUrl`, `district`, `harvestDate`, `pricePerKg`, `availableKg`, `farmName`, and `status`.
+`GET /api/batches` returns all open harvest batches, including sold-out batches with zero available stock. `GET /api/batches/featured` returns up to six newest open batches that still have stock for the homepage. Batch documents use `title`, `cropName`, `imageUrl`, `district`, `harvestDate`, `pricePerKg`, `availableKg`, `farmName`, and `status`.
