@@ -34,7 +34,7 @@ Copy `.env.example` to `.env`. Keep real credentials out of source control; `.en
 
 Feature modules belong in `src/modules`, with routes, controllers, services, and Mongoose models kept together by feature.
 
-The BetterAuth user model includes `role`, `phone`, `district`, `address`, `farmName`, and `isVerified`. New users default to role `user` and `isVerified: false`; invalid requested roles are normalized to `user`, and clients cannot set verification status. Sign-up enforces a password of at least six characters with uppercase and lowercase letters. Operator sign-up requires a farm/group name.
+The BetterAuth user model includes `role`, `phone`, `district`, `address`, `farmName`, and `isVerified`. New users default to role `user` and `isVerified: false`; invalid requested roles are normalized to `user`, and clients cannot set verification status. Sign-up enforces a password of at least six characters with uppercase and lowercase letters. Operator sign-up requires a farm/group name. Authenticated users can update their profile fields through BetterAuth; account role and verification status cannot be changed through the profile update API.
 
 `GET /api/batches` returns all open harvest batches, including sold-out batches with zero available stock. `GET /api/batches/featured` returns up to six newest open batches that still have stock for the homepage. Batch documents use `title`, `cropName`, `imageUrl`, `district`, `harvestDate`, `pricePerKg`, `availableKg`, `farmName`, and `status`.
 

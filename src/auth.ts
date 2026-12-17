@@ -29,6 +29,12 @@ export const auth = betterAuth({
   plugins: [dash({ apiKey: env.betterAuthApiKey })],
   hooks: {
     before: createAuthMiddleware(async (context) => {
+      if (context.path === "/update-user" && context.body?.role !== undefined) {
+        throw new APIError("BAD_REQUEST", {
+          message: "Account role cannot be changed from the profile.",
+        });
+      }
+
       if (context.path !== "/sign-up/email") {
         return;
       }
