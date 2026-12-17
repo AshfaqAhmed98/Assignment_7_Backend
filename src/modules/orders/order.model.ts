@@ -1,11 +1,25 @@
 import mongoose, { Schema } from "mongoose";
 
-export type OrderStatus = "pending" | "confirmed" | "cancelled";
-export type OrderPaymentStatus = "unpaid" | "paid" | "failed" | "cancelled";
+export type OrderStatus =
+  | "pending"
+  | "confirmed"
+  | "dispatched"
+  | "delivered"
+  | "cancelled"
+  | "failed";
+export type OrderPaymentStatus =
+  | "unpaid"
+  | "paid"
+  | "failed"
+  | "cancelled"
+  | "refund_pending";
 
 export interface HarvestOrder {
   batchId: string;
   batchTitle: string;
+  batchImageUrl: string;
+  farmName: string;
+  harvestDate: Date;
   buyerId: string;
   buyerName: string;
   buyerEmail: string;
@@ -28,6 +42,9 @@ const orderSchema = new Schema<HarvestOrder>(
   {
     batchId: { type: String, required: true, index: true },
     batchTitle: { type: String, required: true, trim: true },
+    batchImageUrl: { type: String, default: "" },
+    farmName: { type: String, default: "" },
+    harvestDate: { type: Date },
     buyerId: { type: String, required: true, index: true },
     buyerName: { type: String, required: true, trim: true },
     buyerEmail: { type: String, required: true, lowercase: true, trim: true },
@@ -42,13 +59,13 @@ const orderSchema = new Schema<HarvestOrder>(
     tranId: { type: String, required: true, unique: true, index: true },
     status: {
       type: String,
-      enum: ["pending", "confirmed", "cancelled"],
+      enum: ["pending", "confirmed", "dispatched", "delivered", "cancelled", "failed"],
       default: "pending",
       required: true,
     },
     paymentStatus: {
       type: String,
-      enum: ["unpaid", "paid", "failed", "cancelled"],
+      enum: ["unpaid", "paid", "failed", "cancelled", "refund_pending"],
       default: "unpaid",
       required: true,
     },

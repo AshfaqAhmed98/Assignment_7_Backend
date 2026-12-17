@@ -1,4 +1,5 @@
 import { env } from "../../config/env.js";
+import { PaymentModel } from "./payment.model.js";
 import { OrderModel, type HarvestOrder } from "../orders/order.model.js";
 import { z } from "zod";
 
@@ -51,8 +52,14 @@ export async function validateSslCommerzPayment(
 }
 
 export async function markOrderPaid(tranId: string): Promise<void> {
-  await OrderModel.updateOne(
-    { tranId, paymentStatus: { $ne: "paid" } },
-    { $set: { status: "confirmed", paymentStatus: "paid" } },
-  ).exec();
+  await Promise.all([
+    OrderModel.updateOne(
+      { tranId, paymentStatus: { $ne: "paid" } },
+      { $set: { status: "confirmed", paymentStatus: "paid" } },
+    ).exec(),
+    PaymentModel.updateOne(
+      { tranId, status: { $ne: "VALID" } },
+      { $set: { status: "VALID" } },
+    ).exec(),
+  ]);
 }

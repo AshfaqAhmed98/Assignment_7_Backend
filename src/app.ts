@@ -5,6 +5,7 @@ import { auth } from "./auth.js";
 import { connectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 import { batchRoute } from "./modules/batches/batch.route.js";
+import { dashboardRoute } from "./modules/dashboard/dashboard.route.js";
 import { healthRoute } from "./modules/health/health.route.js";
 import { orderRoute } from "./modules/orders/order.route.js";
 import { paymentRoute } from "./modules/payments/payment.route.js";
@@ -31,6 +32,7 @@ app.use(express.urlencoded({ extended: false }));
 
 app.use("/api/health", healthRoute);
 app.use("/api/batches", batchRoute);
+app.use("/api/dashboard", dashboardRoute);
 app.use("/api/orders", orderRoute);
 app.use("/api/payments", paymentRoute);
 

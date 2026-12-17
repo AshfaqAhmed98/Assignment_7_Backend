@@ -3,6 +3,7 @@ import type { HydratedDocument } from "mongoose";
 import { z } from "zod";
 import { BatchModel } from "../batches/batch.model.js";
 import { env } from "../../config/env.js";
+import { PaymentModel } from "../payments/payment.model.js";
 import { OrderModel, type HarvestOrder } from "./order.model.js";
 
 export type NewOrderInput = {
@@ -67,9 +68,12 @@ export async function createPendingOrder(
   const totalAmount = roundMoney(subtotalAmount + deliveryCharge);
   const tranId = `KH${Date.now()}${randomBytes(5).toString("hex")}`;
 
-  return OrderModel.create({
+  const order = await OrderModel.create({
     batchId: batch._id.toString(),
     batchTitle: batch.title,
+    batchImageUrl: batch.imageUrl,
+    farmName: batch.farmName,
+    harvestDate: batch.harvestDate,
     buyerId: buyer.id,
     buyerName: buyer.name,
     buyerEmail: buyer.email,
@@ -85,6 +89,25 @@ export async function createPendingOrder(
     status: "pending",
     paymentStatus: "unpaid",
   });
+
+  try {
+    await PaymentModel.create({
+      orderId: order._id.toString(),
+      buyerId: buyer.id,
+      batchId: batch._id.toString(),
+      batchTitle: batch.title,
+      cropName: batch.cropName,
+      amount: totalAmount,
+      tranId,
+      method: "SSLCommerz",
+      status: "PENDING",
+    });
+  } catch (error: unknown) {
+    await OrderModel.deleteOne({ _id: order._id }).exec();
+    throw error;
+  }
+
+  return order;
 }
 
 function getGatewayUrl(): string {
@@ -168,13 +191,20 @@ export async function markOrderPaymentFailed(
   tranId: string,
   paymentStatus: "failed" | "cancelled",
 ): Promise<void> {
-  await OrderModel.updateOne(
-    { tranId, paymentStatus: "unpaid" },
-    {
-      $set: {
-        paymentStatus,
-        ...(paymentStatus === "cancelled" ? { status: "cancelled" } : {}),
+  const status = paymentStatus === "cancelled" ? "CANCELLED" : "FAILED";
+  await Promise.all([
+    OrderModel.updateOne(
+      { tranId, paymentStatus: "unpaid" },
+      {
+        $set: {
+          paymentStatus,
+          status: paymentStatus,
+        },
       },
-    },
-  ).exec();
+    ).exec(),
+    PaymentModel.updateOne(
+      { tranId, status: "PENDING" },
+      { $set: { status } },
+    ).exec(),
+  ]);
 }
