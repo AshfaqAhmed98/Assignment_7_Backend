@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { adminRoute } from "./admin.route.js";
 import {
   getDashboardOverview,
   getMyOrders,
@@ -15,6 +16,7 @@ import {
 
 export const dashboardRoute = Router();
 
+dashboardRoute.use("/admin", adminRoute);
 dashboardRoute.get("/overview", getDashboardOverview);
 dashboardRoute.get("/orders", getMyOrders);
 dashboardRoute.get("/payments", getMyPayments);

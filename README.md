@@ -45,3 +45,13 @@ Buyer pre-orders are created through `POST /api/orders`; the server loads the bu
 Authenticated dashboard APIs are under `/api/dashboard`: buyer-only `/overview`, `/orders`, and `/payments` return the signed-in buyer's totals and history. Operator-only `/operator/overview`, `/operator/crops`, and `/operator/batches` provide batch totals, active crops, and the operator's own batches. Verified operators can create batches. Operators can edit, delete, or change the status of their own batches subject to the open-batch and allowed dispatch, delivery, and cancellation rules. `/operator/batches/:id/orders` returns that owned batch's order list and sales summary. Operator batch reads and writes are scoped by the authenticated user ID.
 
 Each new order stores a payment-history record and a snapshot of the harvest details used by the order list. If an operator cancels a batch, paid orders and their payment history are marked `refund_pending`. A successful SSLCommerz callback for a cancelled or otherwise closed batch cannot restore the order to confirmed/paid; it is recorded as refund pending instead.
+
+Admin dashboard endpoints are under `/api/dashboard/admin` and require a signed-in session whose server-side role is exactly `admin`. Admin accounts must be provisioned outside public sign-up; public sign-up accepts only buyer (`user`) and operator roles.
+
+- `GET /overview` returns `{ overview: { totalUsers, totalOperators, operatorsAwaitingVerification, totalBatches, totalRevenue, chart } }`; revenue and the chart are calculated from valid payments, grouped by crop category.
+- `GET /crops`, `POST /crops`, `PATCH /crops/:id`, and `DELETE /crops/:id` manage crops (`imageUrl`, `name`, `category`, `season`, and `status: "active" | "inactive"`). Editing a crop updates the crop name/category on existing batches; a crop used by a batch cannot be deleted.
+- `GET /users?role=user|operator|admin|all` returns user details including nullable `image`, `district`, ISO `joinedAt`, and operator `isVerified`. `PATCH /users/:id/verification` accepts `{ "isVerified": boolean }` and only changes operator accounts.
+- `GET /batches?status=...` returns all batches with operator/crop details, ISO harvest dates, sold/total kilograms, and status.
+- `GET /transactions?status=PENDING|VALID|FAILED|CANCELLED|REFUND_PENDING` returns payment transactions and the overall `totalValidRevenue`, independent of the selected status filter.
+
+Operator `/operator/crops` reads names from crop records currently marked active; batch creation and editing also reject inactive or missing crops.

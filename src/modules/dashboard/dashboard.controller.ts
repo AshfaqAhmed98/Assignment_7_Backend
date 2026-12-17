@@ -4,8 +4,8 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import { auth } from "../../auth.js";
 import {
-  ACTIVE_CROPS,
   createOperatorBatch,
+  getActiveCrops,
   getBuyerOrders,
   getBuyerOverview,
   getBuyerPayments,
@@ -22,10 +22,7 @@ const operatorBatchSchema = z
     cropName: z
       .string()
       .trim()
-      .min(1)
-      .refine((value) => ACTIVE_CROPS.some((crop) => crop.name === value), {
-        message: "Choose an active crop.",
-      }),
+      .min(1),
     title: z.string().trim().min(1).max(120),
     description: z.string().trim().min(1).max(2000),
     imageUrl: z.string().trim().url().max(2048),
@@ -115,7 +112,7 @@ export async function getOperatorCrops(
 ): Promise<void> {
   const session = await getOperatorSession(request, response);
   if (!session) return;
-  response.json({ crops: ACTIVE_CROPS.map((crop) => crop.name) });
+  response.json({ crops: await getActiveCrops() });
 }
 
 export async function getOperatorBatchList(
@@ -148,6 +145,10 @@ export async function createOperatorBatchHandler(
     session.user.farmName?.trim() || session.user.name,
     parsed.data,
   );
+  if (!batch) {
+    response.status(400).json({ message: "Choose a crop that is currently active." });
+    return;
+  }
   response.status(201).json({ batch });
 }
 
@@ -173,6 +174,10 @@ export async function updateOperatorBatchHandler(
   );
   if (result.kind === "not_found") {
     response.status(404).json({ message: "Batch not found." });
+    return;
+  }
+  if (result.kind === "inactive_crop") {
+    response.status(400).json({ message: "Choose a crop that is currently active." });
     return;
   }
   if (result.kind === "not_open") {

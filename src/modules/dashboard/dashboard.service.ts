@@ -2,12 +2,7 @@ import mongoose from "mongoose";
 import { BatchModel } from "../batches/batch.model.js";
 import { OrderModel, type OrderStatus } from "../orders/order.model.js";
 import { PaymentModel } from "../payments/payment.model.js";
-
-export const ACTIVE_CROPS = [
-  { name: "Mango", category: "Fruit" },
-  { name: "Tomato", category: "Vegetable" },
-  { name: "Pineapple", category: "Fruit" },
-] as const;
+import { CropModel } from "../crops/crop.model.js";
 
 export type OperatorBatchInput = {
   cropName: string;
@@ -22,8 +17,13 @@ export type OperatorBatchInput = {
   deliveryCharge: number;
 };
 
-function getCropCategory(cropName: string): string {
-  return ACTIVE_CROPS.find((crop) => crop.name === cropName)?.category ?? "Produce";
+export async function getActiveCrops() {
+  const crops = await CropModel.find({ status: "active" })
+    .sort({ name: 1 })
+    .select("name")
+    .lean()
+    .exec();
+  return crops.map((crop) => crop.name);
 }
 
 function formatOperatorBatch(batch: {
@@ -191,9 +191,18 @@ export async function createOperatorBatch(
   farmName: string,
   input: OperatorBatchInput,
 ) {
+  const crop = await CropModel.findOne({
+    name: input.cropName,
+    status: "active",
+  })
+    .select("category")
+    .lean()
+    .exec();
+  if (!crop) return null;
+
   const batch = await BatchModel.create({
     ...input,
-    category: getCropCategory(input.cropName),
+    category: crop.category,
     availableKg: input.totalKg,
     farmName,
     operatorId,
@@ -209,6 +218,15 @@ export async function updateOperatorBatch(
   batchId: string,
   input: OperatorBatchInput,
 ) {
+  const crop = await CropModel.findOne({
+    name: input.cropName,
+    status: "active",
+  })
+    .select("category")
+    .lean()
+    .exec();
+  if (!crop) return { kind: "inactive_crop" as const };
+
   const batch = await BatchModel.findOne({ _id: batchId, operatorId }).exec();
   if (!batch) return { kind: "not_found" as const };
   if (batch.status !== "open") return { kind: "not_open" as const };
@@ -230,7 +248,7 @@ export async function updateOperatorBatch(
     {
       $set: {
         ...input,
-        category: getCropCategory(input.cropName),
+        category: crop.category,
         availableKg: input.totalKg - soldKg,
       },
     },
