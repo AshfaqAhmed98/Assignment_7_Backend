@@ -52,9 +52,11 @@ export async function validateSslCommerzPayment(
   );
 }
 
-export async function markOrderPaid(tranId: string): Promise<void> {
+export async function markOrderPaid(
+  tranId: string,
+): Promise<"paid" | "refund_pending"> {
   const order = await OrderModel.findOne({ tranId }).lean().exec();
-  if (!order) return;
+  if (!order) throw new Error("Order for validated SSLCommerz payment was not found.");
 
   const markForRefund = async () => {
     await Promise.all([
@@ -67,11 +69,11 @@ export async function markOrderPaid(tranId: string): Promise<void> {
         { $set: { status: "REFUND_PENDING" } },
       ).exec(),
     ]);
+    return "refund_pending" as const;
   };
 
   if (order.status === "cancelled" || order.paymentStatus === "refund_pending") {
-    await markForRefund();
-    return;
+    return markForRefund();
   }
 
   if (order.paymentStatus === "paid") {
@@ -79,40 +81,39 @@ export async function markOrderPaid(tranId: string): Promise<void> {
       { tranId, status: { $ne: "REFUND_PENDING" } },
       { $set: { status: "VALID" } },
     ).exec();
-    return;
+    return "paid";
   }
 
-  const batch = await BatchModel.findById(order.batchId)
-    .select("status")
-    .lean()
-    .exec();
-  if (!batch || batch.status !== "open") {
-    await markForRefund();
-    return;
-  }
-
-  await OrderModel.updateOne(
+  const claimed = await OrderModel.updateOne(
     {
       tranId,
-      status: { $ne: "cancelled" },
-      paymentStatus: { $nin: ["paid", "refund_pending"] },
+      status: "pending",
+      paymentStatus: "unpaid",
     },
     { $set: { status: "confirmed", paymentStatus: "paid" } },
   ).exec();
+  if (claimed.modifiedCount !== 1) {
+    const currentOrder = await OrderModel.findOne({ tranId }).lean().exec();
+    if (currentOrder?.paymentStatus === "paid") {
+      await PaymentModel.updateOne(
+        { tranId, status: { $ne: "REFUND_PENDING" } },
+        { $set: { status: "VALID" } },
+      ).exec();
+      return "paid";
+    }
+    return markForRefund();
+  }
 
-  const [settledOrder, currentBatch] = await Promise.all([
-    OrderModel.findOne({ tranId }).lean().exec(),
-    BatchModel.findById(order.batchId).select("status").lean().exec(),
-  ]);
-  if (
-    !settledOrder ||
-    settledOrder.status === "cancelled" ||
-    settledOrder.paymentStatus === "refund_pending" ||
-    !currentBatch ||
-    currentBatch.status !== "open"
-  ) {
-    await markForRefund();
-    return;
+  const stockUpdate = await BatchModel.updateOne(
+    {
+      _id: order.batchId,
+      status: "open",
+      availableKg: { $gte: order.quantityKg },
+    },
+    { $inc: { availableKg: -order.quantityKg } },
+  ).exec();
+  if (stockUpdate.modifiedCount !== 1) {
+    return markForRefund();
   }
 
   await PaymentModel.updateOne(
@@ -120,17 +121,5 @@ export async function markOrderPaid(tranId: string): Promise<void> {
     { $set: { status: "VALID" } },
   ).exec();
 
-  const [latestOrder, latestBatch] = await Promise.all([
-    OrderModel.findOne({ tranId }).lean().exec(),
-    BatchModel.findById(order.batchId).select("status").lean().exec(),
-  ]);
-  if (
-    !latestOrder ||
-    latestOrder.status === "cancelled" ||
-    latestOrder.paymentStatus === "refund_pending" ||
-    !latestBatch ||
-    latestBatch.status !== "open"
-  ) {
-    await markForRefund();
-  }
+  return "paid";
 }

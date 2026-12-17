@@ -208,3 +208,35 @@ export async function markOrderPaymentFailed(
     ).exec(),
   ]);
 }
+
+export async function getBuyerOrderByTranId(buyerId: string, tranId: string) {
+  const order = await OrderModel.findOne({ buyerId, tranId })
+    .select("batchId batchTitle quantityKg totalAmount tranId status paymentStatus")
+    .lean()
+    .exec();
+  if (!order) return null;
+
+  return {
+    batchId: order.batchId,
+    batchTitle: order.batchTitle,
+    quantityKg: order.quantityKg,
+    totalAmount: order.totalAmount,
+    tranId: order.tranId,
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+  };
+}
+
+export async function getOrderForPaymentResult(tranId: string) {
+  const order = await OrderModel.findOne({ tranId })
+    .select("batchId status paymentStatus")
+    .lean()
+    .exec();
+  return order
+    ? {
+        batchId: order.batchId,
+        status: order.status,
+        paymentStatus: order.paymentStatus,
+      }
+    : null;
+}

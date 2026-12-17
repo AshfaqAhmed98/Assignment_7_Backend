@@ -5,6 +5,7 @@ import { auth } from "../../auth.js";
 import { env } from "../../config/env.js";
 import {
   createPendingOrder,
+  getBuyerOrderByTranId,
   markOrderPaymentFailed,
   OrderRequestError,
   startSslCommerzPayment,
@@ -26,6 +27,7 @@ export async function createOrder(request: Request, response: Response): Promise
     response.status(401).json({ message: "Sign in as a buyer to place a pre-order." });
     return;
   }
+
   if (session.user.role !== "user") {
     response.status(403).json({ message: "Only buyer accounts can place pre-orders." });
     return;
@@ -78,4 +80,38 @@ export async function createOrder(request: Request, response: Response): Promise
       message: "Your order could not be sent to SSLCommerz. Please try again.",
     });
   }
+}
+
+export async function getMyOrderByTransaction(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  const session = await auth.api.getSession({
+    headers: fromNodeHeaders(request.headers),
+  });
+  if (!session) {
+    response.status(401).json({ message: "Sign in to view this order." });
+    return;
+  }
+  if (session.user.role !== "user") {
+    response.status(403).json({ message: "Only buyers can view buyer orders." });
+    return;
+  }
+
+  const tranId = request.params.tranId;
+  if (
+    typeof tranId !== "string" ||
+    !/^KH\d+[a-f\d]+$/i.test(tranId) ||
+    tranId.length > 64
+  ) {
+    response.status(400).json({ message: "Enter a valid transaction ID." });
+    return;
+  }
+
+  const order = await getBuyerOrderByTranId(session.user.id, tranId);
+  if (!order) {
+    response.status(404).json({ message: "Order not found." });
+    return;
+  }
+  response.json({ order });
 }

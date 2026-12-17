@@ -2,7 +2,10 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import { OrderModel } from "../orders/order.model.js";
-import { markOrderPaymentFailed } from "../orders/order.service.js";
+import {
+  getOrderForPaymentResult,
+  markOrderPaymentFailed,
+} from "../orders/order.service.js";
 import { markOrderPaid, validateSslCommerzPayment } from "./payment.service.js";
 
 const callbackSchema = z.object({
@@ -11,10 +14,16 @@ const callbackSchema = z.object({
 });
 
 function getReturnUrl(
-  status: "success" | "failed" | "cancelled",
+  status: "success" | "fail" | "cancel",
   tranId: string,
+  batchId: string,
+  reason?: "refund_pending",
 ): string {
-  return `${env.clientUrls[0]}/payment/return?status=${status}&tranId=${encodeURIComponent(tranId)}`;
+  const url = new URL(`/payment/${status}`, env.clientUrls[0]);
+  url.searchParams.set("tranId", tranId);
+  url.searchParams.set("batchId", batchId);
+  if (reason) url.searchParams.set("reason", reason);
+  return url.toString();
 }
 
 export async function handleSslCommerzSuccess(
@@ -34,7 +43,7 @@ export async function handleSslCommerzSuccess(
   }
 
   if (order.paymentStatus === "paid") {
-    response.redirect(303, getReturnUrl("success", order.tranId));
+    response.redirect(303, getReturnUrl("success", order.tranId, order.batchId));
     return;
   }
 
@@ -49,14 +58,20 @@ export async function handleSslCommerzSuccess(
 
   if (!isValid) {
     await markOrderPaymentFailed(order.tranId, "failed");
-    response.redirect(303, getReturnUrl("failed", order.tranId));
+    response.redirect(303, getReturnUrl("fail", order.tranId, order.batchId));
     return;
   }
 
-  await markOrderPaid(order.tranId);
-  const updatedOrder = await OrderModel.findOne({ tranId: order.tranId }).exec();
-  const result = updatedOrder?.paymentStatus === "paid" ? "success" : "failed";
-  response.redirect(303, getReturnUrl(result, order.tranId));
+  const settlement = await markOrderPaid(order.tranId);
+  response.redirect(
+    303,
+    getReturnUrl(
+      settlement === "paid" ? "success" : "fail",
+      order.tranId,
+      order.batchId,
+      settlement === "refund_pending" ? "refund_pending" : undefined,
+    ),
+  );
 }
 
 async function handleUnsuccessfulCallback(
@@ -78,9 +93,20 @@ async function handleUnsuccessfulCallback(
 
   await markOrderPaymentFailed(order.tranId, paymentStatus);
   const updatedOrder = await OrderModel.findOne({ tranId: order.tranId }).exec();
-  const result =
-    updatedOrder?.paymentStatus === "paid" ? "success" : paymentStatus;
-  response.redirect(303, getReturnUrl(result, order.tranId));
+  if (updatedOrder?.paymentStatus === "paid") {
+    response.redirect(303, getReturnUrl("success", order.tranId, order.batchId));
+    return;
+  }
+  const paymentResult = await getOrderForPaymentResult(order.tranId);
+  response.redirect(
+    303,
+    getReturnUrl(
+      paymentStatus === "cancelled" ? "cancel" : "fail",
+      order.tranId,
+      paymentResult?.batchId ?? order.batchId,
+      paymentResult?.paymentStatus === "refund_pending" ? "refund_pending" : undefined,
+    ),
+  );
 }
 
 export function handleSslCommerzFailure(
