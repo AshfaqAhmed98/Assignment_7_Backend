@@ -1,0 +1,61 @@
+import mongoose, { Schema } from "mongoose";
+
+export type OrderStatus = "pending" | "confirmed" | "cancelled";
+export type OrderPaymentStatus = "unpaid" | "paid" | "failed" | "cancelled";
+
+export interface HarvestOrder {
+  batchId: string;
+  batchTitle: string;
+  buyerId: string;
+  buyerName: string;
+  buyerEmail: string;
+  phone: string;
+  deliveryDistrict: string;
+  deliveryAddress: string;
+  quantityKg: number;
+  pricePerKg: number;
+  subtotalAmount: number;
+  deliveryCharge: number;
+  totalAmount: number;
+  tranId: string;
+  status: OrderStatus;
+  paymentStatus: OrderPaymentStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const orderSchema = new Schema<HarvestOrder>(
+  {
+    batchId: { type: String, required: true, index: true },
+    batchTitle: { type: String, required: true, trim: true },
+    buyerId: { type: String, required: true, index: true },
+    buyerName: { type: String, required: true, trim: true },
+    buyerEmail: { type: String, required: true, lowercase: true, trim: true },
+    phone: { type: String, required: true, trim: true },
+    deliveryDistrict: { type: String, required: true, trim: true },
+    deliveryAddress: { type: String, required: true, trim: true },
+    quantityKg: { type: Number, required: true, min: 1, validate: Number.isInteger },
+    pricePerKg: { type: Number, required: true, min: 0 },
+    subtotalAmount: { type: Number, required: true, min: 0 },
+    deliveryCharge: { type: Number, required: true, min: 0 },
+    totalAmount: { type: Number, required: true, min: 0 },
+    tranId: { type: String, required: true, unique: true, index: true },
+    status: {
+      type: String,
+      enum: ["pending", "confirmed", "cancelled"],
+      default: "pending",
+      required: true,
+    },
+    paymentStatus: {
+      type: String,
+      enum: ["unpaid", "paid", "failed", "cancelled"],
+      default: "unpaid",
+      required: true,
+    },
+  },
+  { timestamps: true },
+);
+
+export const OrderModel =
+  mongoose.models.HarvestOrder ??
+  mongoose.model<HarvestOrder>("HarvestOrder", orderSchema);

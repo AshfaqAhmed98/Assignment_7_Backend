@@ -43,6 +43,19 @@ if (clientUrls.length === 0) {
   throw new Error("CLIENT_URLS must contain at least one allowed frontend origin.");
 }
 
+const sslCommerzStoreId = process.env.SSLCOMMERZ_STORE_ID;
+const sslCommerzStorePassword = process.env.SSLCOMMERZ_STORE_PASSWORD;
+if (Boolean(sslCommerzStoreId) !== Boolean(sslCommerzStorePassword)) {
+  throw new Error("SSLCOMMERZ_STORE_ID and SSLCOMMERZ_STORE_PASSWORD must be set together.");
+}
+
+const sslCommerzLiveValue = process.env.SSLCOMMERZ_IS_LIVE ?? "false";
+if (sslCommerzLiveValue !== "true" && sslCommerzLiveValue !== "false") {
+  throw new Error("SSLCOMMERZ_IS_LIVE must be either true or false.");
+}
+
+const publicApiUrl = process.env.PUBLIC_API_URL?.replace(/\/+$/, "");
+
 export const env = {
   port,
   mongoUri,
@@ -53,4 +66,8 @@ export const env = {
   googleClientSecret,
   betterAuthUrl,
   clientUrls,
+  sslCommerzStoreId,
+  sslCommerzStorePassword,
+  sslCommerzIsLive: sslCommerzLiveValue === "true",
+  publicApiUrl,
 };

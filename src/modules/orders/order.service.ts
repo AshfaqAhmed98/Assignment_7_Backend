@@ -1,0 +1,180 @@
+import { randomBytes } from "node:crypto";
+import type { HydratedDocument } from "mongoose";
+import { z } from "zod";
+import { BatchModel } from "../batches/batch.model.js";
+import { env } from "../../config/env.js";
+import { OrderModel, type HarvestOrder } from "./order.model.js";
+
+export type NewOrderInput = {
+  batchId: string;
+  quantityKg: number;
+  phone: string;
+  deliveryDistrict: string;
+  deliveryAddress: string;
+};
+
+export type BuyerIdentity = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+const gatewayResponseSchema = z.object({
+  status: z.string().optional(),
+  GatewayPageURL: z.string().optional(),
+  failedreason: z.string().optional(),
+});
+
+export class OrderRequestError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode: number,
+  ) {
+    super(message);
+    this.name = "OrderRequestError";
+  }
+}
+
+function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export async function createPendingOrder(
+  buyer: BuyerIdentity,
+  input: NewOrderInput,
+): Promise<HydratedDocument<HarvestOrder>> {
+  const batch = await BatchModel.findById(input.batchId).lean().exec();
+  if (!batch || batch.status !== "open") {
+    throw new OrderRequestError("This harvest is no longer open for pre-orders.", 404);
+  }
+
+  const minimumOrderKg = batch.minimumOrderKg ?? 1;
+  if (!Number.isSafeInteger(input.quantityKg)) {
+    throw new OrderRequestError("Quantity must be a whole number of kilograms.", 400);
+  }
+  if (input.quantityKg < minimumOrderKg) {
+    throw new OrderRequestError(`The minimum order is ${minimumOrderKg} kg.`, 400);
+  }
+  if (input.quantityKg > batch.availableKg) {
+    throw new OrderRequestError(
+      `Only ${batch.availableKg} kg are currently available.`,
+      409,
+    );
+  }
+
+  const subtotalAmount = roundMoney(input.quantityKg * batch.pricePerKg);
+  const deliveryCharge = roundMoney(batch.deliveryCharge ?? 0);
+  const totalAmount = roundMoney(subtotalAmount + deliveryCharge);
+  const tranId = `KH${Date.now()}${randomBytes(5).toString("hex")}`;
+
+  return OrderModel.create({
+    batchId: batch._id.toString(),
+    batchTitle: batch.title,
+    buyerId: buyer.id,
+    buyerName: buyer.name,
+    buyerEmail: buyer.email,
+    phone: input.phone.trim(),
+    deliveryDistrict: input.deliveryDistrict.trim(),
+    deliveryAddress: input.deliveryAddress.trim(),
+    quantityKg: input.quantityKg,
+    pricePerKg: batch.pricePerKg,
+    subtotalAmount,
+    deliveryCharge,
+    totalAmount,
+    tranId,
+    status: "pending",
+    paymentStatus: "unpaid",
+  });
+}
+
+function getGatewayUrl(): string {
+  return env.sslCommerzIsLive
+    ? "https://securepay.sslcommerz.com/gwprocess/v4/api.php"
+    : "https://sandbox.sslcommerz.com/gwprocess/v4/api.php";
+}
+
+function getPaymentResultUrl(result: "success" | "failed" | "cancelled", tranId: string) {
+  const frontendOrigin = env.clientUrls[0];
+  return `${frontendOrigin}/payment/return?status=${result}&tranId=${encodeURIComponent(tranId)}`;
+}
+
+export async function startSslCommerzPayment(
+  order: HarvestOrder,
+): Promise<string> {
+  if (!env.sslCommerzStoreId || !env.sslCommerzStorePassword || !env.publicApiUrl) {
+    throw new Error(
+      "SSLCommerz is not configured. Set its store credentials and PUBLIC_API_URL.",
+    );
+  }
+
+  const callbackBaseUrl = `${env.publicApiUrl}/api/payments/sslcommerz`;
+  const fields = new URLSearchParams({
+    store_id: env.sslCommerzStoreId,
+    store_passwd: env.sslCommerzStorePassword,
+    total_amount: order.totalAmount.toFixed(2),
+    currency: "BDT",
+    tran_id: order.tranId,
+    success_url: `${callbackBaseUrl}/success`,
+    fail_url: `${callbackBaseUrl}/fail`,
+    cancel_url: `${callbackBaseUrl}/cancel`,
+    ipn_url: `${callbackBaseUrl}/ipn`,
+    cus_name: order.buyerName.slice(0, 50),
+    cus_email: order.buyerEmail,
+    cus_add1: order.deliveryAddress.slice(0, 100),
+    cus_city: order.deliveryDistrict.slice(0, 50),
+    cus_postcode: "0000",
+    cus_country: "Bangladesh",
+    cus_phone: order.phone.slice(0, 20),
+    shipping_method: "YES",
+    ship_name: order.buyerName.slice(0, 50),
+    ship_add1: order.deliveryAddress.slice(0, 100),
+    ship_city: order.deliveryDistrict.slice(0, 50),
+    ship_postcode: "0000",
+    ship_country: "Bangladesh",
+    product_name: order.batchTitle,
+    product_category: "Agricultural produce",
+    product_profile: "physical-goods",
+  });
+
+  const response = await fetch(getGatewayUrl(), {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: fields,
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    throw new Error(`SSLCommerz returned HTTP ${response.status}.`);
+  }
+
+  const parsedResult = gatewayResponseSchema.safeParse(await response.json());
+  if (!parsedResult.success) {
+    throw new Error("SSLCommerz returned an invalid checkout response.");
+  }
+  const result = parsedResult.data;
+  if (result.status !== "SUCCESS" || !result.GatewayPageURL) {
+    throw new Error(result.failedreason || "SSLCommerz did not return a payment URL.");
+  }
+
+  const paymentUrl = new URL(result.GatewayPageURL);
+  const allowedHosts = ["sandbox.sslcommerz.com", "securepay.sslcommerz.com"];
+  if (paymentUrl.protocol !== "https:" || !allowedHosts.includes(paymentUrl.hostname)) {
+    throw new Error("SSLCommerz returned an unexpected payment URL.");
+  }
+
+  return paymentUrl.toString();
+}
+
+export async function markOrderPaymentFailed(
+  tranId: string,
+  paymentStatus: "failed" | "cancelled",
+): Promise<void> {
+  await OrderModel.updateOne(
+    { tranId, paymentStatus: "unpaid" },
+    {
+      $set: {
+        paymentStatus,
+        ...(paymentStatus === "cancelled" ? { status: "cancelled" } : {}),
+      },
+    },
+  ).exec();
+}
