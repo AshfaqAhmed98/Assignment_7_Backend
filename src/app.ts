@@ -4,6 +4,7 @@ import { toNodeHandler } from "better-auth/node";
 import { auth } from "./auth.js";
 import { connectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
+import { batchRoute } from "./modules/batches/batch.route.js";
 import { healthRoute } from "./modules/health/health.route.js";
 
 const app = express();
@@ -26,6 +27,7 @@ app.all("/api/auth/*splat", toNodeHandler(auth));
 app.use(express.json({ limit: "1mb" }));
 
 app.use("/api/health", healthRoute);
+app.use("/api/batches", batchRoute);
 
 app.use((request, response) => {
   response.status(404).json({
