@@ -66,7 +66,7 @@ export async function markOrderPaid(
       ).exec(),
       PaymentModel.updateOne(
         { tranId },
-        { $set: { status: "REFUND_PENDING" } },
+        { $set: { status: "VALID" } },
       ).exec(),
     ]);
     return "refund_pending" as const;
@@ -104,15 +104,16 @@ export async function markOrderPaid(
     return markForRefund();
   }
 
-  const stockUpdate = await BatchModel.updateOne(
+  const updatedBatch = await BatchModel.findOneAndUpdate(
     {
       _id: order.batchId,
       status: "open",
       availableKg: { $gte: order.quantityKg },
     },
     { $inc: { availableKg: -order.quantityKg } },
+    { new: true },
   ).exec();
-  if (stockUpdate.modifiedCount !== 1) {
+  if (!updatedBatch) {
     return markForRefund();
   }
 

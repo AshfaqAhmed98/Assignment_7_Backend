@@ -66,7 +66,7 @@ export async function handleSslCommerzSuccess(
   response.redirect(
     303,
     getReturnUrl(
-      settlement === "paid" ? "success" : "fail",
+      "success",
       order.tranId,
       order.batchId,
       settlement === "refund_pending" ? "refund_pending" : undefined,
