@@ -9,6 +9,7 @@ import {
   getBuyerOrderByTranId,
   markOrderPaymentFailed,
   OrderRequestError,
+  startStripePayment,
   startSslCommerzPayment,
   submitBuyerOrderReview,
 } from "./order.service.js";
@@ -27,6 +28,7 @@ const createOrderSchema = z.object({
   phone: z.string().trim().min(5).max(25),
   deliveryDistrict: z.string().trim().min(1).max(100),
   deliveryAddress: z.string().trim().min(5).max(500),
+  paymentProvider: z.enum(["sslcommerz", "stripe"]).default("sslcommerz"),
 });
 
 const reviewSchema = z.object({
@@ -70,13 +72,20 @@ export async function createOrder(request: Request, response: Response): Promise
     return;
   }
 
-  if (!env.sslCommerzStoreId || !env.sslCommerzStorePassword || !env.publicApiUrl) {
+  const paymentMethod = parsed.data.paymentProvider === "stripe" ? "Stripe" : "SSLCommerz";
+  const isPaymentConfigured = parsed.data.paymentProvider === "stripe"
+    ? Boolean(env.stripeSecretKey && env.stripeWebhookSecret && env.publicApiUrl)
+    : Boolean(env.sslCommerzStoreId && env.sslCommerzStorePassword && env.publicApiUrl);
+  if (!isPaymentConfigured) {
     response.status(503).json({
-      message: "Online payment is not configured yet. Please try again later.",
+      message: parsed.data.paymentProvider === "stripe"
+        ? "Stripe test checkout is not configured. Set its test secret, webhook secret, and PUBLIC_API_URL."
+        : "SSLCommerz is not configured yet. Please try again later.",
     });
     return;
   }
 
+  const { paymentProvider, ...orderInput } = parsed.data;
   let order: Awaited<ReturnType<typeof createPendingOrder>>;
   try {
     order = await createPendingOrder(
@@ -85,7 +94,8 @@ export async function createOrder(request: Request, response: Response): Promise
         name: user.name,
         email: user.email,
       },
-      parsed.data,
+      orderInput,
+      paymentMethod,
     );
   } catch (error: unknown) {
     if (error instanceof OrderRequestError) {
@@ -96,17 +106,20 @@ export async function createOrder(request: Request, response: Response): Promise
   }
 
   try {
-    const paymentUrl = await startSslCommerzPayment(order);
+    const paymentUrl = paymentProvider === "stripe"
+      ? await startStripePayment(order)
+      : await startSslCommerzPayment(order);
     response.status(201).json({
       orderId: order._id.toString(),
       tranId: order.tranId,
+      paymentProvider,
       paymentUrl,
     });
   } catch (error: unknown) {
-    console.error("Could not start SSLCommerz checkout:", error);
-    await markOrderPaymentFailed(order.tranId, "failed");
+    console.error(`Could not start ${paymentMethod} checkout:`, error);
+    await markOrderPaymentFailed(order.tranId, "failed", paymentMethod);
     response.status(502).json({
-      message: "Your order could not be sent to SSLCommerz. Please try again.",
+      message: `Your order could not be sent to ${paymentMethod}. Please try again.`,
     });
   }
 }

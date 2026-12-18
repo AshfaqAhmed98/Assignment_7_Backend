@@ -55,6 +55,17 @@ if (sslCommerzLiveValue !== "true" && sslCommerzLiveValue !== "false") {
 }
 
 const publicApiUrl = process.env.PUBLIC_API_URL?.replace(/\/+$/, "");
+const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
+const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+if (
+  stripeSecretKey &&
+  !["sk_test_", "rk_test_", "rkcs_test_"].some((prefix) => stripeSecretKey.startsWith(prefix))
+) {
+  throw new Error("STRIPE_SECRET_KEY must be a Stripe test-mode secret key.");
+}
+if (stripeWebhookSecret && !stripeWebhookSecret.startsWith("whsec_")) {
+  throw new Error("STRIPE_WEBHOOK_SECRET must be a Stripe webhook signing secret.");
+}
 const geminiApiKey = process.env.GEMINI_API_KEY;
 const geminiModel = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
 
@@ -72,6 +83,8 @@ export const env = {
   sslCommerzStorePassword,
   sslCommerzIsLive: sslCommerzLiveValue === "true",
   publicApiUrl,
+  stripeSecretKey,
+  stripeWebhookSecret,
   geminiApiKey,
   geminiModel,
 };

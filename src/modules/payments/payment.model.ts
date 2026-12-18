@@ -7,6 +7,8 @@ export type PaymentRecordStatus =
   | "CANCELLED"
   | "REFUND_PENDING";
 
+export type PaymentMethod = "SSLCommerz" | "Stripe";
+
 export interface PaymentRecord {
   orderId: string;
   buyerId: string;
@@ -15,7 +17,8 @@ export interface PaymentRecord {
   cropName: string;
   amount: number;
   tranId: string;
-  method: "SSLCommerz";
+  method: PaymentMethod;
+  providerSessionId?: string;
   status: PaymentRecordStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -30,7 +33,13 @@ const paymentSchema = new Schema<PaymentRecord>(
     cropName: { type: String, required: true },
     amount: { type: Number, required: true, min: 0 },
     tranId: { type: String, required: true, unique: true, index: true },
-    method: { type: String, enum: ["SSLCommerz"], default: "SSLCommerz", required: true },
+    method: {
+      type: String,
+      enum: ["SSLCommerz", "Stripe"],
+      default: "SSLCommerz",
+      required: true,
+    },
+    providerSessionId: { type: String },
     status: {
       type: String,
       enum: ["PENDING", "VALID", "FAILED", "CANCELLED", "REFUND_PENDING"],

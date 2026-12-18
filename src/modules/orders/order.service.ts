@@ -3,8 +3,9 @@ import type { HydratedDocument } from "mongoose";
 import { z } from "zod";
 import { BatchModel } from "../batches/batch.model.js";
 import { env } from "../../config/env.js";
-import { PaymentModel } from "../payments/payment.model.js";
+import { PaymentModel, type PaymentMethod } from "../payments/payment.model.js";
 import { OrderModel, type HarvestOrder } from "./order.model.js";
+import { createStripeCheckoutSession } from "../payments/stripe.service.js";
 
 export type NewOrderInput = {
   batchId: string;
@@ -43,6 +44,7 @@ function roundMoney(value: number): number {
 export async function createPendingOrder(
   buyer: BuyerIdentity,
   input: NewOrderInput,
+  paymentMethod: PaymentMethod,
 ): Promise<HydratedDocument<HarvestOrder>> {
   const batch = await BatchModel.findById(input.batchId).lean().exec();
   if (!batch || batch.status !== "open") {
@@ -99,7 +101,7 @@ export async function createPendingOrder(
       cropName: batch.cropName,
       amount: totalAmount,
       tranId,
-      method: "SSLCommerz",
+      method: paymentMethod,
       status: "PENDING",
     });
   } catch (error: unknown) {
@@ -187,9 +189,19 @@ export async function startSslCommerzPayment(
   return paymentUrl.toString();
 }
 
+export async function startStripePayment(
+  order: HarvestOrder,
+): Promise<string> {
+  if (!env.publicApiUrl || !env.clientUrls[0]) {
+    throw new Error("Stripe checkout requires PUBLIC_API_URL and CLIENT_URLS.");
+  }
+  return createStripeCheckoutSession(order);
+}
+
 export async function markOrderPaymentFailed(
   tranId: string,
   paymentStatus: "failed" | "cancelled",
+  paymentMethod: PaymentMethod = "SSLCommerz",
 ): Promise<void> {
   const status = paymentStatus === "cancelled" ? "CANCELLED" : "FAILED";
   await Promise.all([
@@ -203,7 +215,7 @@ export async function markOrderPaymentFailed(
       },
     ).exec(),
     PaymentModel.updateOne(
-      { tranId, status: "PENDING" },
+      { tranId, method: paymentMethod, status: "PENDING" },
       { $set: { status } },
     ).exec(),
   ]);

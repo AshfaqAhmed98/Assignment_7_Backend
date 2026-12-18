@@ -9,6 +9,7 @@ import { batchRoute } from "./modules/batches/batch.route.js";
 import { dashboardRoute } from "./modules/dashboard/dashboard.route.js";
 import { healthRoute } from "./modules/health/health.route.js";
 import { orderRoute } from "./modules/orders/order.route.js";
+import { handleStripeWebhook } from "./modules/payments/payment.controller.js";
 import { paymentRoute } from "./modules/payments/payment.route.js";
 
 const app = express();
@@ -28,6 +29,11 @@ app.use(async (_request, _response, next) => {
   }
 });
 app.all("/api/auth/*splat", toNodeHandler(auth));
+app.post(
+  "/api/payments/stripe/webhook",
+  express.raw({ type: "application/json", limit: "1mb" }),
+  handleStripeWebhook,
+);
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false }));
 

@@ -1,7 +1,8 @@
 import { env } from "../../config/env.js";
-import { PaymentModel } from "./payment.model.js";
+import { PaymentModel, type PaymentMethod } from "./payment.model.js";
 import { OrderModel, type HarvestOrder } from "../orders/order.model.js";
 import { BatchModel } from "../batches/batch.model.js";
+import type Stripe from "stripe";
 import { z } from "zod";
 
 const validationResponseSchema = z.object({
@@ -54,9 +55,12 @@ export async function validateSslCommerzPayment(
 
 export async function markOrderPaid(
   tranId: string,
+  paymentMethod: PaymentMethod = "SSLCommerz",
 ): Promise<"paid" | "refund_pending"> {
   const order = await OrderModel.findOne({ tranId }).lean().exec();
-  if (!order) throw new Error("Order for validated SSLCommerz payment was not found.");
+  if (!order) throw new Error("Order for validated payment was not found.");
+  const payment = await PaymentModel.findOne({ tranId, method: paymentMethod }).lean().exec();
+  if (!payment) throw new Error(`Payment record for ${paymentMethod} was not found.`);
 
   const markForRefund = async () => {
     await Promise.all([
@@ -65,7 +69,7 @@ export async function markOrderPaid(
         { $set: { status: "cancelled", paymentStatus: "refund_pending" } },
       ).exec(),
       PaymentModel.updateOne(
-        { tranId },
+        { tranId, method: paymentMethod },
         { $set: { status: "VALID" } },
       ).exec(),
     ]);
@@ -78,7 +82,7 @@ export async function markOrderPaid(
 
   if (order.paymentStatus === "paid") {
     await PaymentModel.updateOne(
-      { tranId, status: { $ne: "REFUND_PENDING" } },
+      { tranId, method: paymentMethod, status: { $ne: "REFUND_PENDING" } },
       { $set: { status: "VALID" } },
     ).exec();
     return "paid";
@@ -96,7 +100,7 @@ export async function markOrderPaid(
     const currentOrder = await OrderModel.findOne({ tranId }).lean().exec();
     if (currentOrder?.paymentStatus === "paid") {
       await PaymentModel.updateOne(
-        { tranId, status: { $ne: "REFUND_PENDING" } },
+        { tranId, method: paymentMethod, status: { $ne: "REFUND_PENDING" } },
         { $set: { status: "VALID" } },
       ).exec();
       return "paid";
@@ -118,9 +122,40 @@ export async function markOrderPaid(
   }
 
   await PaymentModel.updateOne(
-    { tranId, status: { $ne: "REFUND_PENDING" } },
+    { tranId, method: paymentMethod, status: { $ne: "REFUND_PENDING" } },
     { $set: { status: "VALID" } },
   ).exec();
 
   return "paid";
+}
+
+export async function settleStripeCheckoutSession(
+  session: Stripe.Checkout.Session,
+): Promise<
+  | { kind: "not_found" }
+  | { kind: "invalid" }
+  | { kind: "not_paid" }
+  | { kind: "settled"; result: "paid" | "refund_pending"; tranId: string; batchId: string }
+> {
+  const tranId = session.metadata?.tranId;
+  if (!tranId || session.client_reference_id !== tranId) return { kind: "invalid" };
+
+  const [order, payment] = await Promise.all([
+    OrderModel.findOne({ tranId }).lean().exec(),
+    PaymentModel.findOne({ tranId, method: "Stripe" }).lean().exec(),
+  ]);
+  if (!order) return { kind: "not_found" };
+  if (
+    !payment ||
+    payment.providerSessionId !== session.id ||
+    session.mode !== "payment" ||
+    session.currency !== "bdt" ||
+    session.amount_total !== Math.round(order.totalAmount * 100)
+  ) {
+    return { kind: "invalid" };
+  }
+  if (session.payment_status !== "paid") return { kind: "not_paid" };
+
+  const result = await markOrderPaid(tranId, "Stripe");
+  return { kind: "settled", result, tranId, batchId: order.batchId };
 }
