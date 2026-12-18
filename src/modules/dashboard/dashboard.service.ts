@@ -450,7 +450,7 @@ export async function getBuyerOrders(buyerId: string, requestedStatus?: string) 
   const orders = await OrderModel.find(filter)
     .sort({ createdAt: -1 })
     .select(
-      "_id batchId batchTitle batchImageUrl farmName harvestDate quantityKg totalAmount status paymentStatus createdAt",
+      "_id batchId batchTitle batchImageUrl farmName harvestDate quantityKg totalAmount tranId status paymentStatus review createdAt",
     )
     .lean()
     .exec();
@@ -464,8 +464,15 @@ export async function getBuyerOrders(buyerId: string, requestedStatus?: string) 
     harvestDate: order.harvestDate?.toISOString() ?? null,
     quantityKg: order.quantityKg,
     totalAmount: order.totalAmount,
+    tranId: order.tranId,
     status: order.status,
     paymentStatus: order.paymentStatus,
+    review: order.review
+      ? {
+          rating: order.review.rating,
+          comment: order.review.comment,
+        }
+      : null,
     createdAt: order.createdAt.toISOString(),
   }));
 }

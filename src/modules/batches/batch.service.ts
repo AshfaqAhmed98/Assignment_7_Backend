@@ -1,6 +1,7 @@
 import { BatchModel } from "./batch.model.js";
 import mongoose from "mongoose";
 import type { HarvestBatch } from "./batch.model.js";
+import { OrderModel } from "../orders/order.model.js";
 
 export type BatchListFilters = {
   search?: string;
@@ -23,6 +24,47 @@ type OpenBatchRecord = {
   farmName: string;
   isDemo?: boolean;
 };
+
+type FarmRating = {
+  average: number;
+  count: number;
+};
+
+async function getFarmRatings(farmNames: string[]) {
+  const ratings = new Map<string, FarmRating>();
+  const names = [...new Set(farmNames)];
+  if (names.length === 0) return ratings;
+
+  const summaries = await OrderModel.aggregate<{
+    _id: string;
+    average: number;
+    count: number;
+  }>([
+    {
+      $match: {
+        farmName: { $in: names },
+        status: "delivered",
+        paymentStatus: "paid",
+        "review.rating": { $type: "number" },
+      },
+    },
+    {
+      $group: {
+        _id: "$farmName",
+        average: { $avg: "$review.rating" },
+        count: { $sum: 1 },
+      },
+    },
+  ]).exec();
+
+  for (const summary of summaries) {
+    ratings.set(summary._id, {
+      average: Math.round(summary.average * 10) / 10,
+      count: summary.count,
+    });
+  }
+  return ratings;
+}
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -51,7 +93,7 @@ function buildOpenBatchQuery(filters: BatchListFilters, featuredOnly = false) {
   return { query, sort };
 }
 
-function serializeOpenBatch(batch: OpenBatchRecord) {
+function serializeOpenBatch(batch: OpenBatchRecord, ratings: Map<string, FarmRating>) {
   return {
     id: batch._id.toString(),
     title: batch.title,
@@ -62,6 +104,7 @@ function serializeOpenBatch(batch: OpenBatchRecord) {
     pricePerKg: batch.pricePerKg,
     availableKg: batch.availableKg,
     farmName: batch.farmName,
+    rating: ratings.get(batch.farmName) ?? { average: 0, count: 0 },
     isDemo: batch.isDemo ?? false,
   };
 }
@@ -83,8 +126,9 @@ async function findOpenBatches(
   }
 
   const batches = await request.exec();
+  const ratings = await getFarmRatings(batches.map((batch) => batch.farmName));
 
-  return batches.map(serializeOpenBatch);
+  return batches.map((batch) => serializeOpenBatch(batch, ratings));
 }
 
 export async function getOpenBatches(filters: BatchListFilters = {}) {
@@ -118,8 +162,9 @@ export async function getOpenBatches(filters: BatchListFilters = {}) {
           .lean()
           .exec();
 
+  const ratings = await getFarmRatings(pageBatches.map((batch) => batch.farmName));
   return {
-    batches: pageBatches.map(serializeOpenBatch),
+    batches: pageBatches.map((batch) => serializeOpenBatch(batch, ratings)),
     total,
     page,
     totalPages,
@@ -161,6 +206,7 @@ export async function getBatchDetails(id: string) {
     return null;
   }
 
+  const ratings = await getFarmRatings([batch.farmName]);
   return {
     id: batch._id.toString(),
     title: batch.title,
@@ -176,6 +222,7 @@ export async function getBatchDetails(id: string) {
     minimumOrderKg: batch.minimumOrderKg ?? 1,
     deliveryCharge: batch.deliveryCharge ?? 0,
     farmName: batch.farmName,
+    rating: ratings.get(batch.farmName) ?? { average: 0, count: 0 },
     operatorName: batch.operatorName ?? batch.farmName,
     status: batch.status,
     isDemo: batch.isDemo ?? false,

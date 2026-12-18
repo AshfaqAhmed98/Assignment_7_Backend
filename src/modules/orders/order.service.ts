@@ -227,6 +227,72 @@ export async function getBuyerOrderByTranId(buyerId: string, tranId: string) {
   };
 }
 
+export async function submitBuyerOrderReview(
+  buyerId: string,
+  tranId: string,
+  review: { rating: number; comment: string },
+) {
+  const order = await OrderModel.findOne({ buyerId, tranId })
+    .select("_id status paymentStatus review")
+    .lean()
+    .exec();
+  if (!order) return { kind: "not_found" as const };
+  if (order.status !== "delivered" || order.paymentStatus !== "paid") {
+    return { kind: "not_delivered" as const };
+  }
+  if (order.review) return { kind: "already_reviewed" as const };
+
+  const createdAt = new Date();
+  const result = await OrderModel.updateOne(
+    {
+      _id: order._id,
+      buyerId,
+      status: "delivered",
+      paymentStatus: "paid",
+      review: { $exists: false },
+    },
+    {
+      $set: {
+        review: {
+          ...review,
+          createdAt,
+        },
+      },
+    },
+  ).exec();
+  if (result.modifiedCount !== 1) return { kind: "already_reviewed" as const };
+  return {
+    kind: "created" as const,
+    review: { ...review, createdAt: createdAt.toISOString() },
+  };
+}
+
+export async function getBuyerOrderInvoice(buyerId: string, tranId: string) {
+  const order = await OrderModel.findOne({ buyerId, tranId }).lean().exec();
+  if (!order) return { kind: "not_found" as const };
+  if (order.paymentStatus !== "paid") return { kind: "not_paid" as const };
+
+  return {
+    kind: "ready" as const,
+    invoice: {
+      tranId: order.tranId,
+      batchTitle: order.batchTitle,
+      farmName: order.farmName,
+      buyerName: order.buyerName,
+      buyerEmail: order.buyerEmail,
+      phone: order.phone,
+      deliveryDistrict: order.deliveryDistrict,
+      deliveryAddress: order.deliveryAddress,
+      quantityKg: order.quantityKg,
+      pricePerKg: order.pricePerKg,
+      subtotalAmount: order.subtotalAmount,
+      deliveryCharge: order.deliveryCharge,
+      totalAmount: order.totalAmount,
+      createdAt: order.createdAt,
+    },
+  };
+}
+
 export async function getOrderForPaymentResult(tranId: string) {
   const order = await OrderModel.findOne({ tranId })
     .select("batchId status paymentStatus")

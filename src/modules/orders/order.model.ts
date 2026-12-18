@@ -14,6 +14,12 @@ export type OrderPaymentStatus =
   | "cancelled"
   | "refund_pending";
 
+export interface OrderReview {
+  rating: number;
+  comment: string;
+  createdAt: Date;
+}
+
 export interface HarvestOrder {
   batchId: string;
   batchTitle: string;
@@ -34,9 +40,19 @@ export interface HarvestOrder {
   tranId: string;
   status: OrderStatus;
   paymentStatus: OrderPaymentStatus;
+  review?: OrderReview;
   createdAt: Date;
   updatedAt: Date;
 }
+
+const orderReviewSchema = new Schema<OrderReview>(
+  {
+    rating: { type: Number, required: true, min: 1, max: 5, validate: Number.isInteger },
+    comment: { type: String, required: true, trim: true, maxlength: 500 },
+    createdAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
 
 const orderSchema = new Schema<HarvestOrder>(
   {
@@ -69,6 +85,7 @@ const orderSchema = new Schema<HarvestOrder>(
       default: "unpaid",
       required: true,
     },
+    review: { type: orderReviewSchema },
   },
   { timestamps: true },
 );
