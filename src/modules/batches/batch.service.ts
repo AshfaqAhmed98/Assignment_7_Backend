@@ -7,16 +7,28 @@ export type BatchListFilters = {
   category?: string;
   district?: string;
   sort?: "price-asc" | "price-desc" | "harvest-date-asc";
+  page?: number;
+  limit?: number;
+};
+
+type OpenBatchRecord = {
+  _id: mongoose.Types.ObjectId;
+  title: string;
+  cropName: string;
+  imageUrl: string;
+  district: string;
+  harvestDate: Date;
+  pricePerKg: number;
+  availableKg: number;
+  farmName: string;
+  isDemo?: boolean;
 };
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-async function findOpenBatches(
-  featuredOnly: boolean,
-  filters: BatchListFilters = {},
-) {
+function buildOpenBatchQuery(filters: BatchListFilters, featuredOnly = false) {
   const query: mongoose.QueryFilter<HarvestBatch> = {
     status: "open",
   };
@@ -35,6 +47,30 @@ async function findOpenBatches(
       : filters.sort === "harvest-date-asc"
         ? { harvestDate: 1, _id: 1 }
         : { createdAt: -1 };
+
+  return { query, sort };
+}
+
+function serializeOpenBatch(batch: OpenBatchRecord) {
+  return {
+    id: batch._id.toString(),
+    title: batch.title,
+    cropName: batch.cropName,
+    imageUrl: batch.imageUrl,
+    district: batch.district,
+    harvestDate: batch.harvestDate.toISOString(),
+    pricePerKg: batch.pricePerKg,
+    availableKg: batch.availableKg,
+    farmName: batch.farmName,
+    isDemo: batch.isDemo ?? false,
+  };
+}
+
+async function findOpenBatches(
+  featuredOnly: boolean,
+  filters: BatchListFilters = {},
+) {
+  const { query, sort } = buildOpenBatchQuery(filters, featuredOnly);
   let request = BatchModel.find(query)
     .sort(sort)
     .select(
@@ -48,22 +84,46 @@ async function findOpenBatches(
 
   const batches = await request.exec();
 
-  return batches.map((batch) => ({
-    id: batch._id.toString(),
-    title: batch.title,
-    cropName: batch.cropName,
-    imageUrl: batch.imageUrl,
-    district: batch.district,
-    harvestDate: batch.harvestDate.toISOString(),
-    pricePerKg: batch.pricePerKg,
-    availableKg: batch.availableKg,
-    farmName: batch.farmName,
-    isDemo: batch.isDemo ?? false,
-  }));
+  return batches.map(serializeOpenBatch);
 }
 
-export function getOpenBatches(filters: BatchListFilters = {}) {
-  return findOpenBatches(false, filters);
+export async function getOpenBatches(filters: BatchListFilters = {}) {
+  const pageSize = filters.limit ?? 9;
+  const requestedPage = filters.page ?? 1;
+  const { query, sort } = buildOpenBatchQuery(filters);
+  const [initialBatches, total] = await Promise.all([
+    BatchModel.find(query)
+      .sort(sort)
+      .skip((requestedPage - 1) * pageSize)
+      .limit(pageSize)
+      .select(
+        "_id title cropName imageUrl district harvestDate pricePerKg availableKg farmName isDemo",
+      )
+      .lean()
+      .exec(),
+    BatchModel.countDocuments(query).exec(),
+  ]);
+  const totalPages = Math.ceil(total / pageSize);
+  const page = totalPages === 0 ? 1 : Math.min(requestedPage, totalPages);
+  const pageBatches =
+    page === requestedPage
+      ? initialBatches
+      : await BatchModel.find(query)
+          .sort(sort)
+          .skip((page - 1) * pageSize)
+          .limit(pageSize)
+          .select(
+            "_id title cropName imageUrl district harvestDate pricePerKg availableKg farmName isDemo",
+          )
+          .lean()
+          .exec();
+
+  return {
+    batches: pageBatches.map(serializeOpenBatch),
+    total,
+    page,
+    totalPages,
+  };
 }
 
 export function getFeaturedOpenBatches() {

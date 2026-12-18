@@ -12,6 +12,8 @@ const batchListQuerySchema = z.object({
   category: z.string().trim().min(1).max(100).optional(),
   district: z.string().trim().min(1).max(100).optional(),
   sort: z.enum(["price-asc", "price-desc", "harvest-date-asc"]).optional(),
+  page: z.coerce.number().int().min(1).max(100_000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
 export async function listOpenBatches(
@@ -26,8 +28,8 @@ export async function listOpenBatches(
     return;
   }
 
-  const batches = await getOpenBatches(parsed.data);
-  response.json({ batches });
+  const result = await getOpenBatches(parsed.data);
+  response.json(result);
 }
 
 export async function listBatchFilterOptions(
