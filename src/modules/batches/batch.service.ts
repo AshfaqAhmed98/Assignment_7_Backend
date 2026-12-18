@@ -1,12 +1,42 @@
 import { BatchModel } from "./batch.model.js";
 import mongoose from "mongoose";
+import type { HarvestBatch } from "./batch.model.js";
 
-async function findOpenBatches(featuredOnly: boolean) {
-  const query = featuredOnly
-    ? { status: "open", availableKg: { $gt: 0 } }
-    : { status: "open" };
+export type BatchListFilters = {
+  search?: string;
+  category?: string;
+  district?: string;
+  sort?: "price-asc" | "price-desc" | "harvest-date-asc";
+};
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+async function findOpenBatches(
+  featuredOnly: boolean,
+  filters: BatchListFilters = {},
+) {
+  const query: mongoose.QueryFilter<HarvestBatch> = {
+    status: "open",
+  };
+  if (featuredOnly) query.availableKg = { $gt: 0 };
+  if (filters.search) {
+    const search = new RegExp(escapeRegex(filters.search), "i");
+    query.$or = [{ title: search }, { cropName: search }];
+  }
+  if (filters.category) query.category = filters.category;
+  if (filters.district) query.district = filters.district;
+
+  const sort: Record<string, mongoose.SortOrder> = filters.sort === "price-asc"
+    ? { pricePerKg: 1, _id: 1 }
+    : filters.sort === "price-desc"
+      ? { pricePerKg: -1, _id: 1 }
+      : filters.sort === "harvest-date-asc"
+        ? { harvestDate: 1, _id: 1 }
+        : { createdAt: -1 };
   let request = BatchModel.find(query)
-    .sort({ createdAt: -1 })
+    .sort(sort)
     .select(
       "_id title cropName imageUrl district harvestDate pricePerKg availableKg farmName isDemo",
     )
@@ -32,12 +62,27 @@ async function findOpenBatches(featuredOnly: boolean) {
   }));
 }
 
-export function getOpenBatches() {
-  return findOpenBatches(false);
+export function getOpenBatches(filters: BatchListFilters = {}) {
+  return findOpenBatches(false, filters);
 }
 
 export function getFeaturedOpenBatches() {
   return findOpenBatches(true);
+}
+
+export async function getBatchFilterOptions() {
+  const [categories, districts] = await Promise.all([
+    BatchModel.distinct("category", { status: "open" }).exec(),
+    BatchModel.distinct("district", { status: "open" }).exec(),
+  ]);
+  return {
+    categories: categories.filter(
+      (value): value is string => typeof value === "string" && value.trim().length > 0,
+    ).sort((left, right) => left.localeCompare(right)),
+    districts: districts.filter(
+      (value): value is string => typeof value === "string" && value.trim().length > 0,
+    ).sort((left, right) => left.localeCompare(right)),
+  };
 }
 
 export async function getBatchDetails(id: string) {
