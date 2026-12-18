@@ -1,8 +1,6 @@
 import type { Request, Response } from "express";
-import { fromNodeHeaders } from "better-auth/node";
 import mongoose from "mongoose";
 import { z } from "zod";
-import { auth } from "../../auth.js";
 import {
   createOperatorBatch,
   getActiveCrops,
@@ -53,14 +51,11 @@ const batchActionSchema = z.object({
 });
 
 async function getSession(request: Request, response: Response) {
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(request.headers),
-  });
-  if (!session) {
+  if (!request.user) {
     response.status(401).json({ message: "Sign in to view your dashboard." });
     return null;
   }
-  return session;
+  return { user: request.user };
 }
 
 async function getOperatorSession(

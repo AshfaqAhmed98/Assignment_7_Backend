@@ -1,7 +1,5 @@
 import type { Request, Response } from "express";
-import { fromNodeHeaders } from "better-auth/node";
 import { z } from "zod";
-import { auth } from "../../auth.js";
 import { answerHarvestAssistant } from "./ai.service.js";
 
 const messageSchema = z
@@ -25,14 +23,11 @@ export async function postHarvestAssistantMessage(
   request: Request,
   response: Response,
 ): Promise<void> {
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(request.headers),
-  });
-  if (!session) {
-    response.status(401).json({ message: "Sign in as a buyer to use the Harvest Assistant." });
+  if (!request.user) {
+    response.status(401).json({ message: "A valid Bearer token is required." });
     return;
   }
-  if (session.user.role !== "user") {
+  if (request.user.role !== "user") {
     response.status(403).json({ message: "The Harvest Assistant is available to buyer accounts." });
     return;
   }

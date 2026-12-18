@@ -1,4 +1,10 @@
 import { Router } from "express";
+import {
+  verifyOperator,
+  verifyToken,
+  verifyUser,
+  verifyVerifiedOperator,
+} from "../../middleware/auth.middleware.js";
 import { adminRoute } from "./admin.route.js";
 import {
   getDashboardOverview,
@@ -17,18 +23,35 @@ import {
 export const dashboardRoute = Router();
 
 dashboardRoute.use("/admin", adminRoute);
-dashboardRoute.get("/overview", getDashboardOverview);
-dashboardRoute.get("/orders", getMyOrders);
-dashboardRoute.get("/payments", getMyPayments);
+dashboardRoute.get("/overview", verifyToken, verifyUser, getDashboardOverview);
+dashboardRoute.get("/orders", verifyToken, verifyUser, getMyOrders);
+dashboardRoute.get("/payments", verifyToken, verifyUser, getMyPayments);
 
-dashboardRoute.get("/operator/overview", getOperatorDashboardOverview);
-dashboardRoute.get("/operator/crops", getOperatorCrops);
-dashboardRoute.get("/operator/batches", getOperatorBatchList);
-dashboardRoute.post("/operator/batches", createOperatorBatchHandler);
+dashboardRoute.get("/operator/overview", verifyToken, verifyOperator, getOperatorDashboardOverview);
+dashboardRoute.get("/operator/crops", verifyToken, verifyOperator, getOperatorCrops);
+dashboardRoute.get("/operator/batches", verifyToken, verifyOperator, getOperatorBatchList);
+dashboardRoute.post("/operator/batches", verifyToken, verifyVerifiedOperator, createOperatorBatchHandler);
 dashboardRoute.get(
   "/operator/batches/:id/orders",
+  verifyToken,
+  verifyOperator,
   getOperatorBatchOrdersHandler,
 );
-dashboardRoute.patch("/operator/batches/:id/status", updateOperatorBatchStatusHandler);
-dashboardRoute.patch("/operator/batches/:id", updateOperatorBatchHandler);
-dashboardRoute.delete("/operator/batches/:id", deleteOperatorBatchHandler);
+dashboardRoute.patch(
+  "/operator/batches/:id/status",
+  verifyToken,
+  verifyVerifiedOperator,
+  updateOperatorBatchStatusHandler,
+);
+dashboardRoute.patch(
+  "/operator/batches/:id",
+  verifyToken,
+  verifyVerifiedOperator,
+  updateOperatorBatchHandler,
+);
+dashboardRoute.delete(
+  "/operator/batches/:id",
+  verifyToken,
+  verifyVerifiedOperator,
+  deleteOperatorBatchHandler,
+);

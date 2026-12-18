@@ -1,8 +1,6 @@
 import type { Request, Response } from "express";
-import { fromNodeHeaders } from "better-auth/node";
 import mongoose from "mongoose";
 import { z } from "zod";
-import { auth } from "../../auth.js";
 import {
   createCrop,
   deleteCrop,
@@ -46,14 +44,11 @@ const batchStatuses = [
 const userRoles = ["user", "operator", "admin"] as const;
 
 async function requireAdmin(request: Request, response: Response): Promise<boolean> {
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(request.headers),
-  });
-  if (!session) {
-    response.status(401).json({ message: "Sign in to access the admin dashboard." });
+  if (!request.user) {
+    response.status(401).json({ message: "A valid Bearer token is required." });
     return false;
   }
-  if (session.user.role !== "admin") {
+  if (request.user.role !== "admin") {
     response.status(403).json({ message: "Only administrators can access this resource." });
     return false;
   }

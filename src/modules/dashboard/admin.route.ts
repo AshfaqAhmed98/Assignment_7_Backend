@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { verifyAdmin, verifyToken } from "../../middleware/auth.middleware.js";
 import {
   createAdminCrop,
   deleteAdminCrop,
@@ -13,6 +14,7 @@ import {
 
 export const adminRoute = Router();
 
+adminRoute.use(verifyToken, verifyAdmin);
 adminRoute.get("/overview", getAdminOverview);
 adminRoute.get("/crops", listAdminCrops);
 adminRoute.post("/crops", createAdminCrop);

@@ -2,6 +2,7 @@ import { dash } from "@better-auth/infra";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { jwt } from "better-auth/plugins/jwt";
 import { z } from "zod";
 import { authDatabase } from "./config/auth-database.js";
 import { env } from "./config/env.js";
@@ -26,7 +27,15 @@ export const auth = betterAuth({
         },
       }
     : {}),
-  plugins: [dash({ apiKey: env.betterAuthApiKey })],
+  plugins: [
+    dash({ apiKey: env.betterAuthApiKey }),
+    jwt({
+      jwt: {
+        expirationTime: "15m",
+        definePayload: ({ user }) => ({ email: user.email }),
+      },
+    }),
+  ],
   hooks: {
     before: createAuthMiddleware(async (context) => {
       if (context.path === "/update-user" && context.body?.role !== undefined) {

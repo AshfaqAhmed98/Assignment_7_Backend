@@ -1,7 +1,5 @@
 import type { Request, Response } from "express";
-import { fromNodeHeaders } from "better-auth/node";
 import { z } from "zod";
-import { auth } from "../../auth.js";
 import { env } from "../../config/env.js";
 import {
   createPendingOrder,
@@ -20,15 +18,13 @@ const createOrderSchema = z.object({
 });
 
 export async function createOrder(request: Request, response: Response): Promise<void> {
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(request.headers),
-  });
-  if (!session) {
-    response.status(401).json({ message: "Sign in as a buyer to place a pre-order." });
+  const user = request.user;
+  if (!user) {
+    response.status(401).json({ message: "A valid Bearer token is required." });
     return;
   }
 
-  if (session.user.role !== "user") {
+  if (user.role !== "user") {
     response.status(403).json({ message: "Only buyer accounts can place pre-orders." });
     return;
   }
@@ -52,9 +48,9 @@ export async function createOrder(request: Request, response: Response): Promise
   try {
     order = await createPendingOrder(
       {
-        id: session.user.id,
-        name: session.user.name,
-        email: session.user.email,
+        id: user.id,
+        name: user.name,
+        email: user.email,
       },
       parsed.data,
     );
@@ -86,14 +82,12 @@ export async function getMyOrderByTransaction(
   request: Request,
   response: Response,
 ): Promise<void> {
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(request.headers),
-  });
-  if (!session) {
-    response.status(401).json({ message: "Sign in to view this order." });
+  const user = request.user;
+  if (!user) {
+    response.status(401).json({ message: "A valid Bearer token is required." });
     return;
   }
-  if (session.user.role !== "user") {
+  if (user.role !== "user") {
     response.status(403).json({ message: "Only buyers can view buyer orders." });
     return;
   }
@@ -108,7 +102,7 @@ export async function getMyOrderByTransaction(
     return;
   }
 
-  const order = await getBuyerOrderByTranId(session.user.id, tranId);
+  const order = await getBuyerOrderByTranId(user.id, tranId);
   if (!order) {
     response.status(404).json({ message: "Order not found." });
     return;
