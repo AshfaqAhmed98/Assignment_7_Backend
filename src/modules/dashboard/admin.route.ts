@@ -1,14 +1,16 @@
 import { Router } from "express";
-import { verifyAdmin, verifyToken } from "../../middleware/auth.middleware.js";
 import {
   createAdminCrop,
   deleteAdminCrop,
+  listAdminCrops,
+  updateAdminCrop,
+} from "../crops/crop.controller.js";
+import { verifyAdmin, verifyToken } from "../../middleware/auth.middleware.js";
+import {
   getAdminBatches,
   getAdminOverview,
   getAdminTransactions,
   getAdminUsers,
-  listAdminCrops,
-  updateAdminCrop,
   updateOperatorVerification,
 } from "./admin.controller.js";
 

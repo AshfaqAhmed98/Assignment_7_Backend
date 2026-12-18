@@ -1,8 +1,6 @@
 import { ObjectId, type Document } from "mongodb";
-import mongoose from "mongoose";
 import { authDatabase } from "../../config/auth-database.js";
 import { BatchModel } from "../batches/batch.model.js";
-import { CropModel, type CropStatus } from "../crops/crop.model.js";
 import { OrderModel } from "../orders/order.model.js";
 import { PaymentModel, type PaymentRecordStatus } from "../payments/payment.model.js";
 
@@ -17,36 +15,6 @@ type UserRecord = Document & {
   isVerified?: boolean;
   createdAt?: Date | string;
 };
-
-export type CropInput = {
-  imageUrl: string;
-  name: string;
-  category: string;
-  season: string;
-  status: CropStatus;
-};
-
-function formatCrop(crop: {
-  _id: mongoose.Types.ObjectId;
-  imageUrl: string;
-  name: string;
-  category: string;
-  season: string;
-  status: CropStatus;
-  createdAt: Date;
-  updatedAt: Date;
-}) {
-  return {
-    id: crop._id.toString(),
-    imageUrl: crop.imageUrl,
-    name: crop.name,
-    category: crop.category,
-    season: crop.season,
-    status: crop.status,
-    createdAt: crop.createdAt.toISOString(),
-    updatedAt: crop.updatedAt.toISOString(),
-  };
-}
 
 function formatUser(user: UserRecord) {
   const joinedAt =
@@ -73,144 +41,91 @@ function getUserCollection() {
 
 export async function getAdminOverview() {
   const users = getUserCollection();
-  const [totalUsers, totalOperators, operatorsAwaitingVerification, totalBatches, paymentStats] =
-    await Promise.all([
-      users.countDocuments({}),
-      users.countDocuments({ role: "operator" }),
-      users.countDocuments({ role: "operator", isVerified: { $ne: true } }),
-      BatchModel.countDocuments({}).exec(),
-      PaymentModel.aggregate<{
-        revenue: Array<{ value: number }>;
-        chart: Array<{ label: string; value: number }>;
-      }>([
-        { $match: { status: "VALID" } },
-        {
-          $facet: {
-            revenue: [{ $group: { _id: null, value: { $sum: "$amount" } } }],
-            chart: [
-              {
-                $lookup: {
-                  from: BatchModel.collection.name,
-                  let: { batchId: "$batchId" },
-                  pipeline: [
-                    {
-                      $match: {
-                        $expr: { $eq: [{ $toString: "$_id" }, "$$batchId"] },
-                      },
-                    },
-                    { $project: { category: 1 } },
+  const [userStats, batchStats, paymentStats] = await Promise.all([
+    users.aggregate<{
+      totalUsers: number;
+      totalOperators: number;
+      operatorsAwaitingVerification: number;
+    }>([
+      {
+        $group: {
+          _id: null,
+          totalUsers: { $sum: 1 },
+          totalOperators: {
+            $sum: { $cond: [{ $eq: ["$role", "operator"] }, 1, 0] },
+          },
+          operatorsAwaitingVerification: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$role", "operator"] },
+                    { $ne: ["$isVerified", true] },
                   ],
-                  as: "batch",
                 },
-              },
-              { $unwind: { path: "$batch", preserveNullAndEmptyArrays: true } },
-              {
-                $group: {
-                  _id: { $ifNull: ["$batch.category", "Produce"] },
-                  value: { $sum: "$amount" },
-                },
-              },
-              { $sort: { value: -1, _id: 1 } },
-              { $project: { _id: 0, label: "$_id", value: 1 } },
-            ],
+                1,
+                0,
+              ],
+            },
           },
         },
-      ]).exec(),
-    ]);
+      },
+      { $project: { _id: 0 } },
+    ]).toArray(),
+    BatchModel.aggregate<{ totalBatches: number }>([
+      { $group: { _id: null, totalBatches: { $sum: 1 } } },
+      { $project: { _id: 0 } },
+    ]).exec(),
+    PaymentModel.aggregate<{
+      revenue: Array<{ value: number }>;
+      chart: Array<{ label: string; value: number }>;
+    }>([
+      { $match: { status: "VALID" } },
+      {
+        $facet: {
+          revenue: [{ $group: { _id: null, value: { $sum: "$amount" } } }],
+          chart: [
+            {
+              $lookup: {
+                from: BatchModel.collection.name,
+                let: { batchId: "$batchId" },
+                pipeline: [
+                  {
+                    $match: {
+                      $expr: { $eq: [{ $toString: "$_id" }, "$$batchId"] },
+                    },
+                  },
+                  { $project: { category: 1 } },
+                ],
+                as: "batch",
+              },
+            },
+            { $unwind: { path: "$batch", preserveNullAndEmptyArrays: true } },
+            {
+              $group: {
+                _id: { $ifNull: ["$batch.category", "Produce"] },
+                value: { $sum: "$amount" },
+              },
+            },
+            { $sort: { value: -1, _id: 1 } },
+            { $project: { _id: 0, label: "$_id", value: 1 } },
+          ],
+        },
+      },
+    ]).exec(),
+  ]);
 
+  const userOverview = userStats[0];
   const stats = paymentStats[0];
   return {
-    totalUsers,
-    totalOperators,
-    operatorsAwaitingVerification,
-    totalBatches,
+    totalUsers: userOverview?.totalUsers ?? 0,
+    totalOperators: userOverview?.totalOperators ?? 0,
+    operatorsAwaitingVerification:
+      userOverview?.operatorsAwaitingVerification ?? 0,
+    totalBatches: batchStats[0]?.totalBatches ?? 0,
     totalRevenue: stats?.revenue[0]?.value ?? 0,
     chart: stats?.chart ?? [],
   };
-}
-
-export async function listCrops() {
-  const crops = await CropModel.find({})
-    .sort({ name: 1 })
-    .lean()
-    .exec();
-  return crops.map((crop) => formatCrop(crop));
-}
-
-export async function createCrop(input: CropInput) {
-  try {
-    const crop = await CropModel.create({
-      ...input,
-      nameKey: input.name.toLocaleLowerCase(),
-    });
-    return { kind: "created" as const, crop: formatCrop(crop.toObject()) };
-  } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      error.code === 11000
-    ) {
-      return { kind: "duplicate" as const };
-    }
-    throw error;
-  }
-}
-
-export async function updateCrop(id: string, input: Partial<CropInput>) {
-  const crop = await CropModel.findById(id).lean().exec();
-  if (!crop) return { kind: "not_found" as const };
-
-  const nameChanged = input.name !== undefined && input.name !== crop.name;
-
-  try {
-    const updated = await CropModel.findByIdAndUpdate(
-      id,
-      {
-        $set: {
-          ...input,
-          ...(nameChanged ? { nameKey: input.name!.toLocaleLowerCase() } : {}),
-        },
-      },
-      { new: true, runValidators: true },
-    )
-      .lean()
-      .exec();
-    if (!updated) return { kind: "not_found" as const };
-
-    if (input.category !== undefined || input.name !== undefined) {
-      await BatchModel.updateMany(
-        { cropName: crop.name },
-        {
-          $set: {
-            cropName: updated.name,
-            category: updated.category,
-          },
-        },
-      ).exec();
-    }
-    return { kind: "updated" as const, crop: formatCrop(updated) };
-  } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      error.code === 11000
-    ) {
-      return { kind: "duplicate" as const };
-    }
-    throw error;
-  }
-}
-
-export async function deleteCrop(id: string) {
-  const crop = await CropModel.findById(id).lean().exec();
-  if (!crop) return "not_found" as const;
-  if (await BatchModel.exists({ cropName: crop.name }).exec()) {
-    return "referenced" as const;
-  }
-  await CropModel.deleteOne({ _id: id }).exec();
-  return "deleted" as const;
 }
 
 export async function getAdminUsers(role?: string) {
