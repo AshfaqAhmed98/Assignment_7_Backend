@@ -1,5 +1,10 @@
 # KrishiHaat Backend
 
+> Express API for the [KrishiHaat farm-to-home marketplace](https://krishihaat-frontend.vercel.app).
+> The frontend is maintained in the [Assignment_7_Frontend repository](https://github.com/AshfaqAhmed98/Assignment_7_Frontend).
+
+**Production API:** [assignment-7-backend.vercel.app](https://assignment-7-backend.vercel.app) · **Health:** [`/api/health`](https://assignment-7-backend.vercel.app/api/health)
+
 The backend is a TypeScript API built with Node.js, Express, and Mongoose. BetterAuth handles authentication using its MongoDB adapter and issues short-lived JWT access tokens for protected API requests.
 
 ## Setup
