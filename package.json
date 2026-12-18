@@ -8,7 +8,9 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "seed:demo": "tsx src/scripts/seed-demo-batches.ts"
+    "seed:demo": "tsx src/scripts/seed-demo-batches.ts",
+    "seed:starter-crops": "tsx src/scripts/seed-starter-crops.ts",
+    "seed:starter-batches": "tsx src/scripts/seed-starter-batches.ts"
   },
   "dependencies": {
     "@better-auth/infra": "^0.4.36",
