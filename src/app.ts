@@ -53,6 +53,15 @@ app.use((request, response) => {
 });
 
 const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "type" in error &&
+    error.type === "entity.too.large"
+  ) {
+    response.status(413).json({ message: "Images must be 5 MB or smaller." });
+    return;
+  }
   console.error("Unhandled request error:", error);
   response.status(500).json({ message: "Internal server error." });
 };

@@ -68,6 +68,7 @@ if (stripeWebhookSecret && !stripeWebhookSecret.startsWith("whsec_")) {
 }
 const geminiApiKey = process.env.GEMINI_API_KEY;
 const geminiModel = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
+const imgbbApiKey = process.env.IMGBB_API_KEY;
 
 export const env = {
   port,
@@ -87,4 +88,5 @@ export const env = {
   stripeWebhookSecret,
   geminiApiKey,
   geminiModel,
+  imgbbApiKey,
 };
