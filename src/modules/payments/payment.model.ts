@@ -12,10 +12,15 @@ export type PaymentMethod = "SSLCommerz" | "Stripe";
 export interface PaymentRecord {
   orderId: mongoose.Types.ObjectId;
   buyerId: string;
+  buyerEmail: string;
+  operatorEmail: string;
   batchId: mongoose.Types.ObjectId;
   batchTitle: string;
   cropName: string;
+  valId?: string;
   amount: number;
+  currency: "BDT";
+  cardType?: string;
   tranId: string;
   method: PaymentMethod;
   providerSessionId?: string;
@@ -33,6 +38,8 @@ const paymentSchema = new Schema<PaymentRecord>(
       index: true,
     },
     buyerId: { type: String, required: true, index: true },
+    buyerEmail: { type: String, required: true, lowercase: true, trim: true },
+    operatorEmail: { type: String, default: "", lowercase: true, trim: true },
     batchId: {
       type: Schema.Types.ObjectId,
       ref: "HarvestBatch",
@@ -40,7 +47,10 @@ const paymentSchema = new Schema<PaymentRecord>(
     },
     batchTitle: { type: String, required: true },
     cropName: { type: String, required: true },
+    valId: { type: String, trim: true },
     amount: { type: Number, required: true, min: 0 },
+    currency: { type: String, enum: ["BDT"], default: "BDT", required: true },
+    cardType: { type: String, trim: true },
     tranId: { type: String, required: true, unique: true, index: true },
     method: {
       type: String,

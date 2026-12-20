@@ -7,10 +7,18 @@ import { z } from "zod";
 
 const validationResponseSchema = z.object({
   status: z.string().optional(),
+  val_id: z.string().optional(),
   tran_id: z.string().optional(),
   amount: z.union([z.string(), z.number()]).optional(),
   currency: z.string().optional(),
+  card_type: z.string().optional(),
 });
+
+export type SslCommerzValidation = {
+  valId: string;
+  currency: "BDT";
+  cardType?: string;
+};
 
 function getValidationUrl(): string {
   return env.sslCommerzIsLive
@@ -21,7 +29,7 @@ function getValidationUrl(): string {
 export async function validateSslCommerzPayment(
   order: HarvestOrder,
   validationId: string,
-): Promise<boolean> {
+): Promise<SslCommerzValidation | null> {
   if (!env.sslCommerzStoreId || !env.sslCommerzStorePassword) {
     throw new Error("SSLCommerz credentials are not configured.");
   }
@@ -41,26 +49,41 @@ export async function validateSslCommerzPayment(
 
   const parsed = validationResponseSchema.safeParse(await response.json());
   if (!parsed.success) {
-    return false;
+    return null;
   }
   const result = parsed.data;
-  return (
+  const isValid =
     (result.status === "VALID" || result.status === "VALIDATED") &&
+    result.val_id === validationId &&
     result.tran_id === order.tranId &&
     result.currency === "BDT" &&
     Number.isFinite(Number(result.amount)) &&
-    Math.abs(Number(result.amount) - order.totalAmount) < 0.01
-  );
+    Math.abs(Number(result.amount) - order.totalAmount) < 0.01;
+  return isValid
+    ? {
+        valId: validationId,
+        currency: "BDT",
+        ...(result.card_type ? { cardType: result.card_type } : {}),
+      }
+    : null;
 }
 
 export async function markOrderPaid(
   tranId: string,
   paymentMethod: PaymentMethod = "SSLCommerz",
+  validation?: SslCommerzValidation,
 ): Promise<"paid" | "refund_pending"> {
   const order = await OrderModel.findOne({ tranId }).lean().exec();
   if (!order) throw new Error("Order for validated payment was not found.");
   const payment = await PaymentModel.findOne({ tranId, method: paymentMethod }).lean().exec();
   if (!payment) throw new Error(`Payment record for ${paymentMethod} was not found.`);
+  const validationFields = validation
+    ? {
+        valId: validation.valId,
+        currency: validation.currency,
+        ...(validation.cardType ? { cardType: validation.cardType } : {}),
+      }
+    : {};
 
   const markForRefund = async () => {
     await Promise.all([
@@ -70,7 +93,7 @@ export async function markOrderPaid(
       ).exec(),
       PaymentModel.updateOne(
         { tranId, method: paymentMethod },
-        { $set: { status: "VALID" } },
+        { $set: { status: "VALID", ...validationFields } },
       ).exec(),
     ]);
     return "refund_pending" as const;
@@ -83,7 +106,7 @@ export async function markOrderPaid(
   if (order.paymentStatus === "paid") {
     await PaymentModel.updateOne(
       { tranId, method: paymentMethod, status: { $ne: "REFUND_PENDING" } },
-      { $set: { status: "VALID" } },
+      { $set: { status: "VALID", ...validationFields } },
     ).exec();
     return "paid";
   }
@@ -101,7 +124,7 @@ export async function markOrderPaid(
     if (currentOrder?.paymentStatus === "paid") {
       await PaymentModel.updateOne(
         { tranId, method: paymentMethod, status: { $ne: "REFUND_PENDING" } },
-        { $set: { status: "VALID" } },
+        { $set: { status: "VALID", ...validationFields } },
       ).exec();
       return "paid";
     }
@@ -123,7 +146,7 @@ export async function markOrderPaid(
 
   await PaymentModel.updateOne(
     { tranId, method: paymentMethod, status: { $ne: "REFUND_PENDING" } },
-    { $set: { status: "VALID" } },
+    { $set: { status: "VALID", ...validationFields } },
   ).exec();
 
   return "paid";

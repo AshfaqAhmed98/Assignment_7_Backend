@@ -50,6 +50,12 @@ export async function createPendingOrder(
   if (!batch || batch.status !== "open") {
     throw new OrderRequestError("This harvest is no longer open for pre-orders.", 404);
   }
+  if (!batch.operatorEmail) {
+    throw new OrderRequestError(
+      "Seller contact details are unavailable for this harvest. Please contact support.",
+      409,
+    );
+  }
 
   const minimumOrderKg = batch.minimumOrderKg ?? 1;
   if (!Number.isSafeInteger(input.quantityKg)) {
@@ -73,8 +79,10 @@ export async function createPendingOrder(
   const order = await OrderModel.create({
     batchId: batch._id,
     batchTitle: batch.title,
+    cropName: batch.cropName,
     batchImageUrl: batch.imageUrl,
     farmName: batch.farmName,
+    operatorEmail: batch.operatorEmail ?? "",
     harvestDate: batch.harvestDate,
     buyerId: buyer.id,
     buyerName: buyer.name,
@@ -96,10 +104,13 @@ export async function createPendingOrder(
     await PaymentModel.create({
       orderId: order._id,
       buyerId: buyer.id,
+      buyerEmail: buyer.email,
+      operatorEmail: batch.operatorEmail ?? "",
       batchId: batch._id,
       batchTitle: batch.title,
       cropName: batch.cropName,
       amount: totalAmount,
+      currency: "BDT",
       tranId,
       method: paymentMethod,
       status: "PENDING",

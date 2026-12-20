@@ -23,8 +23,10 @@ export interface OrderReview {
 export interface HarvestOrder {
   batchId: mongoose.Types.ObjectId;
   batchTitle: string;
+  cropName: string;
   batchImageUrl: string;
   farmName: string;
+  operatorEmail: string;
   harvestDate: Date;
   buyerId: string;
   buyerName: string;
@@ -63,8 +65,10 @@ const orderSchema = new Schema<HarvestOrder>(
       index: true,
     },
     batchTitle: { type: String, required: true, trim: true },
+    cropName: { type: String, required: true, trim: true },
     batchImageUrl: { type: String, default: "" },
     farmName: { type: String, default: "" },
+    operatorEmail: { type: String, default: "", lowercase: true, trim: true },
     harvestDate: { type: Date },
     buyerId: { type: String, required: true, index: true },
     buyerName: { type: String, required: true, trim: true },

@@ -465,6 +465,7 @@ async function seedDemoMarketplace(): Promise<void> {
       cropName: string;
       imageUrl: string;
       farmName: string;
+      operatorEmail: string;
       harvestDate: Date;
       pricePerKg: number;
       deliveryCharge: number;
@@ -528,6 +529,7 @@ async function seedDemoMarketplace(): Promise<void> {
       cropName: savedBatch.cropName,
       imageUrl: savedBatch.imageUrl,
       farmName: savedBatch.farmName,
+      operatorEmail: savedBatch.operatorEmail ?? operator.email,
       harvestDate: savedBatch.harvestDate,
       pricePerKg: savedBatch.pricePerKg,
       deliveryCharge: savedBatch.deliveryCharge ?? 0,
@@ -548,8 +550,10 @@ async function seedDemoMarketplace(): Promise<void> {
         $set: {
           batchId: new mongoose.Types.ObjectId(batch.id),
           batchTitle: batch.title,
+          cropName: batch.cropName,
           batchImageUrl: batch.imageUrl,
           farmName: batch.farmName,
+          operatorEmail: batch.operatorEmail,
           harvestDate: batch.harvestDate,
           buyerId: buyer.id,
           buyerName: buyer.name,
@@ -582,10 +586,13 @@ async function seedDemoMarketplace(): Promise<void> {
         $set: {
           orderId: savedOrder._id,
           buyerId: buyer.id,
+          buyerEmail: buyer.email,
+          operatorEmail: batch.operatorEmail,
           batchId: new mongoose.Types.ObjectId(batch.id),
           batchTitle: batch.title,
           cropName: batch.cropName,
           amount: totalAmount,
+          currency: "BDT",
           tranId: demoOrder.tranId,
           method: "SSLCommerz",
           status: "VALID",

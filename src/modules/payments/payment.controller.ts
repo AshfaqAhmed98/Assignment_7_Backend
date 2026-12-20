@@ -54,22 +54,22 @@ export async function handleSslCommerzSuccess(
     return;
   }
 
-  let isValid: boolean;
+  let validation: Awaited<ReturnType<typeof validateSslCommerzPayment>>;
   try {
-    isValid = await validateSslCommerzPayment(order, parsed.data.val_id);
+    validation = await validateSslCommerzPayment(order, parsed.data.val_id);
   } catch (error: unknown) {
     console.error("Could not verify SSLCommerz payment:", error);
     response.status(502).send("Could not verify the payment. Please contact support.");
     return;
   }
 
-  if (!isValid) {
+  if (!validation) {
     await markOrderPaymentFailed(order.tranId, "failed");
     response.redirect(303, getReturnUrl("fail", order.tranId, order.batchId.toString()));
     return;
   }
 
-  const settlement = await markOrderPaid(order.tranId);
+  const settlement = await markOrderPaid(order.tranId, "SSLCommerz", validation);
   response.redirect(
     303,
     getReturnUrl(
@@ -147,12 +147,12 @@ export async function handleSslCommerzIpn(
   }
 
   if (order.paymentStatus !== "paid") {
-    const isValid = await validateSslCommerzPayment(order, parsed.data.val_id);
-    if (!isValid) {
+    const validation = await validateSslCommerzPayment(order, parsed.data.val_id);
+    if (!validation) {
       response.status(400).send("Payment validation failed.");
       return;
     }
-    await markOrderPaid(order.tranId);
+    await markOrderPaid(order.tranId, "SSLCommerz", validation);
   }
   response.status(200).send("Payment notification accepted.");
 }

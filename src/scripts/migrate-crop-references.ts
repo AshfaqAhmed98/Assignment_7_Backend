@@ -1,8 +1,7 @@
 import "dotenv/config";
+import { setServers } from "node:dns";
 import mongoose from "mongoose";
-import { ObjectId, type Document } from "mongodb";
-import { authMongoClient } from "../config/auth-database.js";
-import { connectDatabase } from "../config/database.js";
+import { MongoClient, ObjectId, type Document } from "mongodb";
 import { BatchModel } from "../modules/batches/batch.model.js";
 import { CropModel, cropCategories } from "../modules/crops/crop.model.js";
 import { OrderModel } from "../modules/orders/order.model.js";
@@ -21,17 +20,39 @@ type RawBatch = Document & {
   cropId?: ObjectId | string;
   cropName: string;
   category?: string;
+  operatorEmail?: string;
+  operatorId?: string;
+  operatorName?: string;
+  farmName?: string;
 };
 
 type RawOrder = Document & {
   _id: ObjectId;
   batchId: ObjectId | string;
+  cropName?: string;
+  operatorEmail?: string;
+  buyerEmail?: string;
 };
 
 type RawPayment = Document & {
   _id: ObjectId;
   orderId: ObjectId | string;
   batchId: ObjectId | string;
+  buyerEmail?: string;
+  operatorEmail?: string;
+  cropName?: string;
+  currency?: string;
+  method?: string;
+  status?: string;
+  valId?: string;
+};
+
+type RawAuthUser = Document & {
+  _id: ObjectId | string;
+  id?: string;
+  email?: string;
+  name?: string;
+  farmName?: string;
 };
 
 const cropDescriptions: Readonly<Record<string, string>> = {
@@ -48,6 +69,9 @@ const cropNameAliases: Readonly<Record<string, string>> = {
   mango: "himsagar mango",
   rice: "chinigura rice",
 };
+const mongoUri = process.env.MONGODB_URI ?? "";
+if (!mongoUri) throw new Error("MONGODB_URI is required to run the crop reference migration.");
+const authMongoClient = new MongoClient(mongoUri);
 
 function getObjectId(value: unknown, label: string): ObjectId {
   if (value instanceof ObjectId) return value;
@@ -58,7 +82,12 @@ function getObjectId(value: unknown, label: string): ObjectId {
 }
 
 async function migrateCropReferences() {
-  await connectDatabase();
+  const dnsServers = (process.env.MONGODB_DNS_SERVERS ?? "")
+    .split(",")
+    .map((server) => server.trim())
+    .filter(Boolean);
+  if (dnsServers.length > 0) setServers(dnsServers);
+  await Promise.all([mongoose.connect(mongoUri), authMongoClient.connect()]);
 
   const db = mongoose.connection.db;
   if (!db) throw new Error("Connected MongoDB database is unavailable.");
@@ -81,6 +110,32 @@ async function migrateCropReferences() {
     orderCollection.find({}).toArray(),
     paymentCollection.find({}).toArray(),
   ]);
+  const users = await authMongoClient
+    .db()
+    .collection<RawAuthUser>("user")
+    .find({})
+    .project({ _id: 1, id: 1, email: 1, name: 1, farmName: 1 })
+    .toArray();
+  const operatorEmails = new Map<string, string>();
+  for (const user of users) {
+    if (!user.email) continue;
+    operatorEmails.set(user._id.toString(), user.email);
+    if (user.id) operatorEmails.set(user.id, user.email);
+    if (user.name) operatorEmails.set(user.name.trim().toLocaleLowerCase(), user.email);
+    if (user.farmName) {
+      operatorEmails.set(user.farmName.trim().toLocaleLowerCase(), user.email);
+    }
+  }
+  const getOperatorEmail = (batch: RawBatch) =>
+    batch.operatorEmail ||
+    (batch.operatorId ? operatorEmails.get(batch.operatorId) : undefined) ||
+    (batch.operatorName
+      ? operatorEmails.get(batch.operatorName.trim().toLocaleLowerCase())
+      : undefined) ||
+    (batch.farmName
+      ? operatorEmails.get(batch.farmName.trim().toLocaleLowerCase())
+      : undefined) ||
+    "";
   const cropsById = new Map(crops.map((crop) => [crop._id.toString(), crop]));
   const cropsByName = new Map(crops.map((crop) => [crop.nameKey, crop]));
   for (const [alias, nameKey] of Object.entries(cropNameAliases)) {
@@ -88,7 +143,9 @@ async function migrateCropReferences() {
     if (crop) cropsByName.set(alias, crop);
   }
   const batchIds = new Set(batches.map((batch) => batch._id.toString()));
+  const batchesById = new Map(batches.map((batch) => [batch._id.toString(), batch]));
   const orderIds = new Set(orders.map((order) => order._id.toString()));
+  const ordersById = new Map(orders.map((order) => [order._id.toString(), order]));
   const issues: string[] = [];
 
   const cropUpdates = crops.flatMap((crop) => {
@@ -137,6 +194,8 @@ async function migrateCropReferences() {
       ? "Rice & Grain"
       : crop.category;
     if (batch.category !== cropCategory) changes.category = cropCategory;
+    const operatorEmail = getOperatorEmail(batch);
+    if (batch.operatorEmail !== operatorEmail) changes.operatorEmail = operatorEmail;
     return Object.keys(changes).length > 0
       ? [
           {
@@ -161,12 +220,24 @@ async function migrateCropReferences() {
       issues.push(`Order ${order._id} refers to a missing batch.`);
       return [];
     }
-    return typeof order.batchId === "string"
+    const batch = batchesById.get(batchId.toString());
+    if (!batch) {
+      issues.push(`Order ${order._id} refers to a missing batch.`);
+      return [];
+    }
+    const changes: Record<string, unknown> = {};
+    if (typeof order.batchId === "string") changes.batchId = batchId;
+    if (order.cropName !== batch.cropName) changes.cropName = batch.cropName;
+    const operatorEmail = getOperatorEmail(batch);
+    if (order.operatorEmail !== operatorEmail) {
+      changes.operatorEmail = operatorEmail;
+    }
+    return Object.keys(changes).length > 0
       ? [
           {
             updateOne: {
               filter: { _id: order._id },
-              update: { $set: { batchId } },
+              update: { $set: changes },
             },
           },
         ]
@@ -191,9 +262,29 @@ async function migrateCropReferences() {
       issues.push(`Payment ${payment._id} refers to a missing batch.`);
       return [];
     }
-    const changes: Record<string, ObjectId> = {};
+    const order = ordersById.get(orderId.toString());
+    const batch = batchesById.get(batchId.toString());
+    if (!order || !batch) {
+      issues.push(`Payment ${payment._id} has a missing order or batch.`);
+      return [];
+    }
+    const changes: Record<string, unknown> = {};
     if (typeof payment.orderId === "string") changes.orderId = orderId;
     if (typeof payment.batchId === "string") changes.batchId = batchId;
+    const buyerEmail = payment.buyerEmail || order.buyerEmail || "";
+    const operatorEmail = payment.operatorEmail || order.operatorEmail || getOperatorEmail(batch);
+    const cropName = payment.cropName || order.cropName || batch.cropName;
+    if (!buyerEmail) {
+      issues.push(`Payment ${payment._id} has no buyer email to backfill.`);
+      return [];
+    }
+    if (payment.buyerEmail !== buyerEmail) changes.buyerEmail = buyerEmail;
+    if (payment.operatorEmail !== operatorEmail) changes.operatorEmail = operatorEmail;
+    if (payment.cropName !== cropName) changes.cropName = cropName;
+    if (payment.currency !== "BDT") changes.currency = "BDT";
+    if (payment.status === "VALID" && payment.method === "SSLCommerz" && !payment.valId) {
+      issues.push(`Valid SSLCommerz payment ${payment._id} has no validation ID to backfill.`);
+    }
     return Object.keys(changes).length > 0
       ? [
           {
@@ -223,6 +314,21 @@ async function migrateCropReferences() {
           orders: orderUpdates.length,
           payments: paymentUpdates.length,
         },
+        paymentsMissingSslCommerzValidationId: payments.filter(
+          (payment) =>
+            payment.status === "VALID" &&
+            payment.method === "SSLCommerz" &&
+            !payment.valId,
+        ).length,
+        paymentsMissingOperatorEmail: payments.filter((payment) => {
+          if (payment.operatorEmail) return false;
+          const order = ordersById.get(payment.orderId.toString());
+          const batch = batchesById.get(payment.batchId.toString());
+          return !(
+            order?.operatorEmail ||
+            (batch && getOperatorEmail(batch))
+          );
+        }).length,
         blockingIssues: issues,
       },
       null,
