@@ -10,9 +10,9 @@ export type PaymentRecordStatus =
 export type PaymentMethod = "SSLCommerz" | "Stripe";
 
 export interface PaymentRecord {
-  orderId: string;
+  orderId: mongoose.Types.ObjectId;
   buyerId: string;
-  batchId: string;
+  batchId: mongoose.Types.ObjectId;
   batchTitle: string;
   cropName: string;
   amount: number;
@@ -26,9 +26,18 @@ export interface PaymentRecord {
 
 const paymentSchema = new Schema<PaymentRecord>(
   {
-    orderId: { type: String, required: true, index: true },
+    orderId: {
+      type: Schema.Types.ObjectId,
+      ref: "HarvestOrder",
+      required: true,
+      index: true,
+    },
     buyerId: { type: String, required: true, index: true },
-    batchId: { type: String, required: true },
+    batchId: {
+      type: Schema.Types.ObjectId,
+      ref: "HarvestBatch",
+      required: true,
+    },
     batchTitle: { type: String, required: true },
     cropName: { type: String, required: true },
     amount: { type: Number, required: true, min: 0 },

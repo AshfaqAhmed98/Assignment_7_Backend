@@ -71,7 +71,7 @@ export async function createPendingOrder(
   const tranId = `KH${Date.now()}${randomBytes(5).toString("hex")}`;
 
   const order = await OrderModel.create({
-    batchId: batch._id.toString(),
+    batchId: batch._id,
     batchTitle: batch.title,
     batchImageUrl: batch.imageUrl,
     farmName: batch.farmName,
@@ -94,9 +94,9 @@ export async function createPendingOrder(
 
   try {
     await PaymentModel.create({
-      orderId: order._id.toString(),
+      orderId: order._id,
       buyerId: buyer.id,
-      batchId: batch._id.toString(),
+      batchId: batch._id,
       batchTitle: batch.title,
       cropName: batch.cropName,
       amount: totalAmount,
@@ -229,7 +229,7 @@ export async function getBuyerOrderByTranId(buyerId: string, tranId: string) {
   if (!order) return null;
 
   return {
-    batchId: order.batchId,
+    batchId: order.batchId.toString(),
     batchTitle: order.batchTitle,
     quantityKg: order.quantityKg,
     totalAmount: order.totalAmount,
@@ -312,7 +312,7 @@ export async function getOrderForPaymentResult(tranId: string) {
     .exec();
   return order
     ? {
-        batchId: order.batchId,
+        batchId: order.batchId.toString(),
         status: order.status,
         paymentStatus: order.paymentStatus,
       }

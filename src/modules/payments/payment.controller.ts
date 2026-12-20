@@ -50,7 +50,7 @@ export async function handleSslCommerzSuccess(
   }
 
   if (order.paymentStatus === "paid") {
-    response.redirect(303, getReturnUrl("success", order.tranId, order.batchId));
+    response.redirect(303, getReturnUrl("success", order.tranId, order.batchId.toString()));
     return;
   }
 
@@ -65,7 +65,7 @@ export async function handleSslCommerzSuccess(
 
   if (!isValid) {
     await markOrderPaymentFailed(order.tranId, "failed");
-    response.redirect(303, getReturnUrl("fail", order.tranId, order.batchId));
+    response.redirect(303, getReturnUrl("fail", order.tranId, order.batchId.toString()));
     return;
   }
 
@@ -75,7 +75,7 @@ export async function handleSslCommerzSuccess(
     getReturnUrl(
       "success",
       order.tranId,
-      order.batchId,
+      order.batchId.toString(),
       settlement === "refund_pending" ? "refund_pending" : undefined,
     ),
   );
@@ -101,7 +101,7 @@ async function handleUnsuccessfulCallback(
   await markOrderPaymentFailed(order.tranId, paymentStatus);
   const updatedOrder = await OrderModel.findOne({ tranId: order.tranId }).exec();
   if (updatedOrder?.paymentStatus === "paid") {
-    response.redirect(303, getReturnUrl("success", order.tranId, order.batchId));
+    response.redirect(303, getReturnUrl("success", order.tranId, order.batchId.toString()));
     return;
   }
   const paymentResult = await getOrderForPaymentResult(order.tranId);
@@ -110,7 +110,7 @@ async function handleUnsuccessfulCallback(
     getReturnUrl(
       paymentStatus === "cancelled" ? "cancel" : "fail",
       order.tranId,
-      paymentResult?.batchId ?? order.batchId,
+      paymentResult?.batchId ?? order.batchId.toString(),
       paymentResult?.paymentStatus === "refund_pending" ? "refund_pending" : undefined,
     ),
   );
@@ -282,11 +282,11 @@ export async function handleStripeCheckoutCancel(
       getReturnUrl(
         "success",
         tranId,
-        order.batchId,
+        order.batchId.toString(),
         latest.paymentStatus === "refund_pending" ? "refund_pending" : undefined,
       ),
     );
     return;
   }
-  response.redirect(303, getReturnUrl("cancel", tranId, order.batchId));
+  response.redirect(303, getReturnUrl("cancel", tranId, order.batchId.toString()));
 }

@@ -1,4 +1,5 @@
 import { ObjectId, type Document } from "mongodb";
+import mongoose from "mongoose";
 import { authDatabase } from "../../config/auth-database.js";
 import { BatchModel } from "../batches/batch.model.js";
 import { OrderModel } from "../orders/order.model.js";
@@ -92,7 +93,7 @@ export async function getAdminOverview() {
                 pipeline: [
                   {
                     $match: {
-                      $expr: { $eq: [{ $toString: "$_id" }, "$$batchId"] },
+                      $expr: { $eq: ["$_id", "$$batchId"] },
                     },
                   },
                   { $project: { category: 1 } },
@@ -186,7 +187,7 @@ export async function getAdminBatches(status?: string) {
       .sort({ createdAt: -1 })
       .lean()
       .exec(),
-    PaymentModel.aggregate<{ _id: string; soldKg: number }>([
+    PaymentModel.aggregate<{ _id: mongoose.Types.ObjectId; soldKg: number }>([
       { $match: { status: "VALID" } },
       {
         $lookup: {
@@ -205,7 +206,7 @@ export async function getAdminBatches(status?: string) {
       },
     ]).exec(),
   ]);
-  const soldByBatch = new Map(sales.map((sale) => [sale._id, sale.soldKg]));
+  const soldByBatch = new Map(sales.map((sale) => [sale._id.toString(), sale.soldKg]));
   return batches.map((batch) => {
     const soldKg = soldByBatch.get(batch._id.toString()) ?? 0;
     const totalKg = batch.totalKg ?? batch.availableKg + soldKg;
@@ -251,7 +252,7 @@ export async function getAdminTransactions(status?: PaymentRecordStatus) {
           pipeline: [
             {
               $match: {
-                $expr: { $eq: [{ $toString: "$_id" }, "$$batchId"] },
+                $expr: { $eq: ["$_id", "$$batchId"] },
               },
             },
             { $project: { operatorId: 1, operatorName: 1, farmName: 1, category: 1 } },
@@ -292,7 +293,7 @@ export async function getAdminTransactions(status?: PaymentRecordStatus) {
     transactions: transactions.map((transaction) => ({
       id: transaction._id.toString(),
       tranId: transaction.tranId,
-      batchId: transaction.batchId,
+      batchId: transaction.batchId.toString(),
       batchTitle: transaction.batchTitle,
       amount: transaction.amount,
       method: transaction.method,

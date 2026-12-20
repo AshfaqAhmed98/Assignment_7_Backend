@@ -157,5 +157,5 @@ export async function settleStripeCheckoutSession(
   if (session.payment_status !== "paid") return { kind: "not_paid" };
 
   const result = await markOrderPaid(tranId, "Stripe");
-  return { kind: "settled", result, tranId, batchId: order.batchId };
+  return { kind: "settled", result, tranId, batchId: order.batchId.toString() };
 }

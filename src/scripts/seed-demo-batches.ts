@@ -546,7 +546,7 @@ async function seedDemoMarketplace(): Promise<void> {
       { tranId: demoOrder.tranId },
       {
         $set: {
-          batchId: batch.id,
+          batchId: new mongoose.Types.ObjectId(batch.id),
           batchTitle: batch.title,
           batchImageUrl: batch.imageUrl,
           farmName: batch.farmName,
@@ -580,9 +580,9 @@ async function seedDemoMarketplace(): Promise<void> {
       { tranId: demoOrder.tranId },
       {
         $set: {
-          orderId: savedOrder._id.toString(),
+          orderId: savedOrder._id,
           buyerId: buyer.id,
-          batchId: batch.id,
+          batchId: new mongoose.Types.ObjectId(batch.id),
           batchTitle: batch.title,
           cropName: batch.cropName,
           amount: totalAmount,

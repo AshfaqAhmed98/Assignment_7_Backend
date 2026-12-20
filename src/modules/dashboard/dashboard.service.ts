@@ -62,12 +62,12 @@ function formatOperatorBatch(batch: {
   };
 }
 
-async function getValidSalesByBatchIds(batchIds: string[]) {
+async function getValidSalesByBatchIds(batchIds: mongoose.Types.ObjectId[]) {
   const sales = new Map<string, { totalKgSold: number; revenue: number }>();
   if (batchIds.length === 0) return sales;
 
   const aggregatedSales = await PaymentModel.aggregate<{
-    _id: string;
+    _id: mongoose.Types.ObjectId;
     totalKgSold: number;
     revenue: number;
   }>([
@@ -91,7 +91,7 @@ async function getValidSalesByBatchIds(batchIds: string[]) {
   ]).exec();
 
   for (const sale of aggregatedSales) {
-    sales.set(sale._id, {
+    sales.set(sale._id.toString(), {
       totalKgSold: sale.totalKgSold,
       revenue: sale.revenue,
     });
@@ -110,7 +110,7 @@ export async function getOperatorOverview(operatorId: string) {
     {
       $lookup: {
         from: PaymentModel.collection.name,
-        let: { batchId: { $toString: "$_id" } },
+        let: { batchId: "$_id" },
         pipeline: [
           {
             $match: {
@@ -174,7 +174,7 @@ export async function getOperatorBatches(operatorId: string) {
     .lean()
     .exec();
   const sales = await getValidSalesByBatchIds(
-    batches.map((batch) => batch._id.toString()),
+    batches.map((batch) => batch._id),
   );
   return batches.map((batch) =>
     formatOperatorBatch(
@@ -232,7 +232,7 @@ export async function updateOperatorBatch(
   if (!batch) return { kind: "not_found" as const };
   if (batch.status !== "open") return { kind: "not_open" as const };
 
-  const sales = await getValidSalesByBatchIds([batchId]);
+  const sales = await getValidSalesByBatchIds([new mongoose.Types.ObjectId(batchId)]);
   const soldKg = sales.get(batchId)?.totalKgSold ?? 0;
   if (input.totalKg < soldKg) return { kind: "below_sold" as const, soldKg };
 
@@ -354,7 +354,7 @@ export async function getOperatorBatchOrders(operatorId: string, batchId: string
       )
       .lean()
       .exec(),
-    getValidSalesByBatchIds([batchId]),
+    getValidSalesByBatchIds([new mongoose.Types.ObjectId(batchId)]),
   ]);
   const sales = salesByBatch.get(batchId);
   const totalKgSold = sales?.totalKgSold ?? 0;
@@ -459,7 +459,7 @@ export async function getBuyerOrders(buyerId: string, requestedStatus?: string) 
 
   return orders.map((order) => ({
     id: order._id.toString(),
-    batchId: order.batchId,
+    batchId: order.batchId.toString(),
     batchTitle: order.batchTitle,
     batchImageUrl: order.batchImageUrl ?? "",
     farmName: order.farmName ?? "Farm details unavailable",

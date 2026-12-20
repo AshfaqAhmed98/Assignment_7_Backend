@@ -21,7 +21,7 @@ export interface OrderReview {
 }
 
 export interface HarvestOrder {
-  batchId: string;
+  batchId: mongoose.Types.ObjectId;
   batchTitle: string;
   batchImageUrl: string;
   farmName: string;
@@ -56,7 +56,12 @@ const orderReviewSchema = new Schema<OrderReview>(
 
 const orderSchema = new Schema<HarvestOrder>(
   {
-    batchId: { type: String, required: true, index: true },
+    batchId: {
+      type: Schema.Types.ObjectId,
+      ref: "HarvestBatch",
+      required: true,
+      index: true,
+    },
     batchTitle: { type: String, required: true, trim: true },
     batchImageUrl: { type: String, default: "" },
     farmName: { type: String, default: "" },
