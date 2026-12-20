@@ -22,7 +22,7 @@ npm run dev
 
 The API starts on port `5000` by default. `GET /api/health` reports the API and MongoDB connection status. BetterAuth endpoints are mounted under `/api/auth`, with `CLIENT_URLS` configured as trusted origins. Better Auth's Infra `dash()` plugin uses `BETTER_AUTH_API_KEY`; restart the backend after setting or changing it.
 
-`src/app.ts` default-exports the Express app for Vercel. Vercel environment variables must be configured in the project settings; `src/server.ts` is the local development entry point.
+`src/app.ts` default-exports the Express app for Vercel. Backend functions are pinned to Singapore (`sin1`) to test SSLCommerz sandbox connectivity after the Mumbai region timed out; this may slightly increase database latency and can be changed in `vercel.json`. Vercel environment variables must be configured in the project settings; `src/server.ts` is the local development entry point.
 
 Google sign-in is enabled when both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Auth requests should be reverse-proxied by the frontend so OAuth cookies stay first-party. Set `BETTER_AUTH_URL` to the frontend origin (for example, `http://localhost:3000` locally or `https://<frontend-domain>` in production), and include that origin in `CLIENT_URLS`. In Google Cloud Console, add the authorized redirect URI `http://localhost:3000/api/auth/callback/google` locally and `https://<frontend-domain>/api/auth/callback/google` in production. Set both Google credentials in the backend host's environment variables.
 
