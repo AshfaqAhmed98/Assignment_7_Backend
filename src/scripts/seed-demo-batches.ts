@@ -80,6 +80,7 @@ const demoCrops = [
     name: "Mango",
     category: "Fruit",
     season: "Summer",
+    description: "Sweet seasonal mangoes grown by local farmers.",
     imageUrl:
       "https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&fit=crop&w=1200&q=85",
   },
@@ -87,6 +88,7 @@ const demoCrops = [
     name: "Tomato",
     category: "Vegetable",
     season: "Winter",
+    description: "Fresh winter tomatoes harvested from local farms.",
     imageUrl:
       "https://images.unsplash.com/photo-1546094096-0df4bcaaa337?auto=format&fit=crop&w=1200&q=85",
   },
@@ -94,13 +96,15 @@ const demoCrops = [
     name: "Pineapple",
     category: "Fruit",
     season: "Summer",
+    description: "Juicy, locally grown pineapple harvested in season.",
     imageUrl:
       "https://images.unsplash.com/photo-1550258987-190a2d41a8ba?auto=format&fit=crop&w=1200&q=85",
   },
   {
     name: "Rice",
-    category: "Grain",
+    category: "Rice & Grain",
     season: "Autumn",
+    description: "Locally harvested rice, grown in Bangladesh's fertile fields.",
     imageUrl:
       "https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?auto=format&fit=crop&w=1200&q=85",
   },
@@ -108,6 +112,7 @@ const demoCrops = [
     name: "Potato",
     category: "Vegetable",
     season: "Winter",
+    description: "Fresh potatoes harvested from local winter fields.",
     imageUrl:
       "https://images.unsplash.com/photo-1518977676601-b53f82aba655?auto=format&fit=crop&w=1200&q=85",
   },
@@ -115,6 +120,7 @@ const demoCrops = [
     name: "Banana",
     category: "Fruit",
     season: "Year-round",
+    description: "Locally grown bananas available throughout the year.",
     imageUrl:
       "https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?auto=format&fit=crop&w=1200&q=85",
   },
@@ -122,13 +128,15 @@ const demoCrops = [
     name: "Cauliflower",
     category: "Vegetable",
     season: "Winter",
+    description: "Seasonal cauliflower freshly picked from local farms.",
     imageUrl:
       "https://images.unsplash.com/photo-1568584711075-3d021a7c3ca3?auto=format&fit=crop&w=1200&q=85",
   },
   {
     name: "Lentil",
-    category: "Pulse",
+    category: "Rice & Grain",
     season: "Winter",
+    description: "Nutritious lentils harvested by local growers.",
     imageUrl:
       "https://images.unsplash.com/photo-1515543904379-3d757afe72e4?auto=format&fit=crop&w=1200&q=85",
   },
@@ -206,7 +214,7 @@ const demoHarvests: DemoHarvest[] = [
   {
     title: "Premium aromatic rice harvest",
     cropName: "Rice",
-    category: "Grain",
+    category: "Rice & Grain",
     description:
       "A carefully dried rice harvest from local fields, prepared for a fresh and fragrant family meal.",
     imageUrl: demoCrops[3].imageUrl,
@@ -271,7 +279,7 @@ const demoHarvests: DemoHarvest[] = [
   {
     title: "Harvest-ready red lentils",
     cropName: "Lentil",
-    category: "Pulse",
+    category: "Rice & Grain",
     description: "A locally grown lentil crop, carefully dried and ready for the coming harvest.",
     imageUrl: demoCrops[7].imageUrl,
     district: "Rajshahi",
@@ -438,6 +446,7 @@ async function seedDemoMarketplace(): Promise<void> {
     await CropModel.updateOne(
       { nameKey },
       {
+        $set: { category: crop.category, description: crop.description },
         $setOnInsert: {
           ...crop,
           nameKey,
@@ -464,9 +473,20 @@ async function seedDemoMarketplace(): Promise<void> {
 
   for (const batch of demoHarvests) {
     const operator = operators[batch.operatorIndex];
+    const crop = await CropModel.findOne({
+      name: batch.cropName,
+      status: "active",
+    })
+      .select("_id")
+      .lean()
+      .exec();
+    if (!crop) {
+      throw new Error(`Could not load active crop "${batch.cropName}" for demo batch.`);
+    }
     const harvestDate = daysFromNow(batch.harvestInDays);
     const batchData = {
       title: batch.title,
+      cropId: crop._id,
       cropName: batch.cropName,
       category: batch.category,
       description: batch.description,

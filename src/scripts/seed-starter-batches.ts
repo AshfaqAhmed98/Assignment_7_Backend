@@ -175,6 +175,7 @@ async function seedStarterBatches() {
     const result = await BatchModel.updateOne(
       { title: batch.title, operatorEmail },
       {
+        $set: { cropId: crop._id, cropName: crop.name, category: crop.category },
         $setOnInsert: {
           title: batch.title,
           cropName: crop.name,

@@ -1,12 +1,14 @@
 import { CropModel } from "./crop.model.js";
+import type { CropCategory } from "./crop.model.js";
 import mongoose from "mongoose";
 import { BatchModel } from "../batches/batch.model.js";
 
 export type CropInput = {
   imageUrl: string;
   name: string;
-  category: string;
+  category: CropCategory;
   season: string;
+  description?: string;
   status: "active" | "inactive";
 };
 
@@ -14,8 +16,9 @@ function formatCrop(crop: {
   _id: mongoose.Types.ObjectId;
   imageUrl: string;
   name: string;
-  category: string;
+  category: CropInput["category"];
   season: string;
+  description?: string;
   status: "active" | "inactive";
   createdAt: Date;
   updatedAt: Date;
@@ -26,6 +29,7 @@ function formatCrop(crop: {
     name: crop.name,
     category: crop.category,
     season: crop.season,
+    description: crop.description ?? "",
     status: crop.status,
     createdAt: crop.createdAt.toISOString(),
     updatedAt: crop.updatedAt.toISOString(),
@@ -35,7 +39,7 @@ function formatCrop(crop: {
 export async function listPublicCrops() {
   const crops = await CropModel.find({ status: "active" })
     .sort({ name: 1 })
-    .select("imageUrl name category season")
+    .select("imageUrl name category season description")
     .lean()
     .exec();
 
@@ -45,6 +49,7 @@ export async function listPublicCrops() {
     name: crop.name,
     category: crop.category,
     season: crop.season,
+    description: crop.description ?? "",
   }));
 }
 
@@ -99,9 +104,10 @@ export async function updateCrop(id: string, input: Partial<CropInput>) {
 
     if (input.category !== undefined || input.name !== undefined) {
       await BatchModel.updateMany(
-        { cropName: crop.name },
+        { $or: [{ cropId: crop._id }, { cropName: crop.name }] },
         {
           $set: {
+            cropId: crop._id,
             cropName: updated.name,
             category: updated.category,
           },
@@ -125,7 +131,11 @@ export async function updateCrop(id: string, input: Partial<CropInput>) {
 export async function deleteCrop(id: string) {
   const crop = await CropModel.findById(id).lean().exec();
   if (!crop) return "not_found" as const;
-  if (await BatchModel.exists({ cropName: crop.name }).exec()) {
+  if (
+    await BatchModel.exists({
+      $or: [{ cropId: crop._id }, { cropName: crop.name }],
+    }).exec()
+  ) {
     return "referenced" as const;
   }
   await CropModel.deleteOne({ _id: id }).exec();

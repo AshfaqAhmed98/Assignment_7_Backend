@@ -2,6 +2,7 @@ import mongoose, { Schema } from "mongoose";
 
 export interface HarvestBatch {
   title: string;
+  cropId: mongoose.Types.ObjectId;
   cropName: string;
   category?: string;
   description?: string;
@@ -32,6 +33,12 @@ export interface HarvestBatch {
 const batchSchema = new Schema<HarvestBatch>(
   {
     title: { type: String, required: true, trim: true },
+    cropId: {
+      type: Schema.Types.ObjectId,
+      ref: "Crop",
+      required: true,
+      index: true,
+    },
     cropName: { type: String, required: true, trim: true },
     category: { type: String, default: "Produce", trim: true },
     description: { type: String, default: "", trim: true },

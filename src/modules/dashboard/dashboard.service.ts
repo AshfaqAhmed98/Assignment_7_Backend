@@ -195,13 +195,14 @@ export async function createOperatorBatch(
     name: input.cropName,
     status: "active",
   })
-    .select("category")
+    .select("_id category")
     .lean()
     .exec();
   if (!crop) return null;
 
   const batch = await BatchModel.create({
     ...input,
+    cropId: crop._id,
     category: crop.category,
     availableKg: input.totalKg,
     farmName,
@@ -222,7 +223,7 @@ export async function updateOperatorBatch(
     name: input.cropName,
     status: "active",
   })
-    .select("category")
+    .select("_id category")
     .lean()
     .exec();
   if (!crop) return { kind: "inactive_crop" as const };
@@ -248,6 +249,7 @@ export async function updateOperatorBatch(
     {
       $set: {
         ...input,
+        cropId: crop._id,
         category: crop.category,
         availableKg: input.totalKg - soldKg,
       },

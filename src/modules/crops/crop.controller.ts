@@ -8,16 +8,22 @@ import {
   listPublicCrops as fetchPublicCrops,
   updateCrop as updateCropRecord,
 } from "./crop.service.js";
+import { cropCategories } from "./crop.model.js";
 
 const cropInputSchema = z
   .object({
     imageUrl: z.string().trim().url().max(2048),
     name: z.string().trim().min(1).max(100),
-    category: z.string().trim().min(1).max(80),
+    category: z.enum(cropCategories),
     season: z.string().trim().min(1).max(100),
+    description: z.string().trim().max(500).optional(),
     status: z.enum(["active", "inactive"]),
   })
   .strict();
+
+const cropCreateSchema = cropInputSchema.extend({
+  description: z.string().trim().min(1).max(500),
+});
 
 const cropPatchSchema = cropInputSchema.partial().strict().refine(
   (value) => Object.keys(value).length > 0,
@@ -57,7 +63,7 @@ export async function createAdminCrop(
   request: Request,
   response: Response,
 ): Promise<void> {
-  const parsed = cropInputSchema.safeParse(request.body);
+  const parsed = cropCreateSchema.safeParse(request.body);
   if (!parsed.success) {
     sendValidationError(response, parsed.error);
     return;

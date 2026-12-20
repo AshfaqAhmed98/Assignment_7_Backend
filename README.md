@@ -32,6 +32,7 @@ Google sign-in is enabled when both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET
 - `npm run build` — compile TypeScript into `dist`
 - `npm start` — run the compiled API
 - `npm run typecheck` — check TypeScript without emitting files
+- `npm run migrate:crop-references` — backfill existing batches' crop IDs after setting `CROP_REFERENCE_MIGRATION_CONFIRM=YES`
 
 ## Configuration
 
@@ -58,7 +59,7 @@ Each new order stores a payment-history record and a snapshot of the harvest det
 Admin dashboard endpoints are under `/api/dashboard/admin` and require a signed-in session whose server-side role is exactly `admin`. Admin accounts must be provisioned outside public sign-up; public sign-up accepts only buyer (`user`) and operator roles.
 
 - `GET /overview` returns `{ overview: { totalUsers, totalOperators, operatorsAwaitingVerification, totalBatches, totalRevenue, chart } }`; revenue and the chart are calculated from valid payments, grouped by crop category.
-- `GET /crops`, `POST /crops`, `PATCH /crops/:id`, and `DELETE /crops/:id` manage crops (`imageUrl`, `name`, `category`, `season`, and `status: "active" | "inactive"`). Editing a crop updates the crop name/category on existing batches; a crop used by a batch cannot be deleted.
+- `GET /crops`, `POST /crops`, `PATCH /crops/:id`, and `DELETE /crops/:id` manage crops (`imageUrl`, `name`, `category`, `season`, `description`, and `status: "active" | "inactive"`). New crops require a short description; older records can be updated without one. Editing a crop updates the crop name/category on linked batches; a crop used by a batch cannot be deleted. Batches created before crop-ID references were introduced can be backfilled after setting `CROP_REFERENCE_MIGRATION_CONFIRM=YES`.
 - `GET /users?role=user|operator|admin|all` returns user details including nullable `image`, `district`, ISO `joinedAt`, and operator `isVerified`. `PATCH /users/:id/verification` accepts `{ "isVerified": boolean }` and only changes operator accounts.
 - `GET /batches?status=...` returns all batches with operator/crop details, ISO harvest dates, sold/total kilograms, and status.
 - `GET /transactions?status=PENDING|VALID|FAILED|CANCELLED|REFUND_PENDING` returns payment transactions and the overall `totalValidRevenue`, independent of the selected status filter.
