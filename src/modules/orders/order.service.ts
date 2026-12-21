@@ -47,7 +47,12 @@ export async function createPendingOrder(
   paymentMethod: PaymentMethod,
 ): Promise<HydratedDocument<HarvestOrder>> {
   const batch = await BatchModel.findById(input.batchId).lean().exec();
-  if (!batch || batch.status !== "open") {
+  if (
+    !batch ||
+    batch.status !== "open" ||
+    batch.isDemo ||
+    batch.availableKg <= 0
+  ) {
     throw new OrderRequestError("This harvest is no longer open for pre-orders.", 404);
   }
   if (!batch.operatorEmail) {

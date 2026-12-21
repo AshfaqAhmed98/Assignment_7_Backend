@@ -70,11 +70,13 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function buildOpenBatchQuery(filters: BatchListFilters, featuredOnly = false) {
+function buildOpenBatchQuery(filters: BatchListFilters) {
   const query: mongoose.QueryFilter<HarvestBatch> = {
     status: "open",
+    availableKg: { $gt: 0 },
+    isDemo: { $ne: true },
+    operatorEmail: { $exists: true, $nin: ["", null] },
   };
-  if (featuredOnly) query.availableKg = { $gt: 0 };
   if (filters.search) {
     const search = new RegExp(escapeRegex(filters.search), "i");
     query.$or = [{ title: search }, { cropName: search }];
@@ -113,7 +115,7 @@ async function findOpenBatches(
   featuredOnly: boolean,
   filters: BatchListFilters = {},
 ) {
-  const { query, sort } = buildOpenBatchQuery(filters, featuredOnly);
+  const { query, sort } = buildOpenBatchQuery(filters);
   let request = BatchModel.find(query)
     .sort(sort)
     .select(
@@ -176,9 +178,10 @@ export function getFeaturedOpenBatches() {
 }
 
 export async function getBatchFilterOptions() {
+  const { query } = buildOpenBatchQuery({});
   const [categories, districts] = await Promise.all([
-    BatchModel.distinct("category", { status: "open" }).exec(),
-    BatchModel.distinct("district", { status: "open" }).exec(),
+    BatchModel.distinct("category", query).exec(),
+    BatchModel.distinct("district", query).exec(),
   ]);
   return {
     categories: categories.filter(
@@ -195,7 +198,10 @@ export async function getBatchDetails(id: string) {
     return null;
   }
 
-  const batch = await BatchModel.findById(id)
+  const batch = await BatchModel.findOne({
+    _id: id,
+    ...buildOpenBatchQuery({}).query,
+  })
     .select(
       "_id title cropName category description imageUrl district harvestDate pricePerKg availableKg totalKg minimumOrderKg deliveryCharge farmName operatorName status isDemo",
     )
