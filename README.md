@@ -29,8 +29,8 @@ The API starts on port `5000` by default. `GET /api/health` reports the API and 
 `render.yaml` defines a no-secret Blueprint for testing the API as a Node web service in Singapore. It uses Render's Free plan; free services spin down after 15 minutes without traffic and can take about a minute to wake up. No paid plan or add-on is configured.
 
 1. In Render, create a Blueprint from this repository's `main` branch and select `render.yaml`.
-2. Add the prompted values from the backend's current environment in Render's dashboard. Set `BETTER_AUTH_URL` and `CLIENT_URLS` to `https://krishihaat-frontend.vercel.app`, and set `PUBLIC_API_URL` to the new Render service origin (`https://<service-name>.onrender.com`). Keep `SSLCOMMERZ_IS_LIVE=false` for sandbox credentials. Never put secrets in this file or Git.
-3. Wait for `/api/health` to report a connected database.
+2. Add the prompted values from the backend's current environment in Render's dashboard. Set `BETTER_AUTH_URL` and `CLIENT_URLS` to `https://krishihaat-frontend.vercel.app`. Keep `SSLCOMMERZ_IS_LIVE=false` for sandbox credentials. Never put secrets in this file or Git.
+3. After Render assigns the service URL, set `PUBLIC_API_URL` to that origin (`https://<service-name>.onrender.com`) in the service's environment, then wait for `/api/health` to report a connected database.
 4. In the Frontend Vercel project's Production environment, set `NEXT_PUBLIC_API_URL` to the Render service origin and redeploy the frontend. The frontend's `/api` rewrites will then send auth, order, AI, and dashboard requests to Render.
 5. Keep the existing Vercel backend until the Render service and SSLCommerz checkout have both been verified. Google sign-in's redirect URI remains on the frontend origin.
 
