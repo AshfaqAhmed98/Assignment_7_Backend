@@ -22,7 +22,17 @@ npm run dev
 
 The API starts on port `5000` by default. `GET /api/health` reports the API and MongoDB connection status. BetterAuth endpoints are mounted under `/api/auth`, with `CLIENT_URLS` configured as trusted origins. Better Auth's Infra `dash()` plugin uses `BETTER_AUTH_API_KEY`; restart the backend after setting or changing it.
 
-`src/app.ts` default-exports the Express app for Vercel. Backend functions are pinned to Singapore (`sin1`) to test SSLCommerz sandbox connectivity after the Mumbai region timed out; this may slightly increase database latency and can be changed in `vercel.json`. Vercel environment variables must be configured in the project settings; `src/server.ts` is the local development entry point.
+`src/app.ts` default-exports the Express app for Vercel. Backend functions are pinned to Singapore (`sin1`) in `vercel.json`. `src/server.ts` is the standalone server entry point used locally and by Render.
+
+## Render backend migration
+
+`render.yaml` defines a no-secret Blueprint for testing the API as a Node web service in Singapore. It uses Render's Free plan; free services spin down after 15 minutes without traffic and can take about a minute to wake up. No paid plan or add-on is configured.
+
+1. In Render, create a Blueprint from this repository's `main` branch and select `render.yaml`.
+2. Add the prompted values from the backend's current environment in Render's dashboard. Set `BETTER_AUTH_URL` and `CLIENT_URLS` to `https://krishihaat-frontend.vercel.app`, and set `PUBLIC_API_URL` to the new Render service origin (`https://<service-name>.onrender.com`). Keep `SSLCOMMERZ_IS_LIVE=false` for sandbox credentials. Never put secrets in this file or Git.
+3. Wait for `/api/health` to report a connected database.
+4. In the Frontend Vercel project's Production environment, set `NEXT_PUBLIC_API_URL` to the Render service origin and redeploy the frontend. The frontend's `/api` rewrites will then send auth, order, AI, and dashboard requests to Render.
+5. Keep the existing Vercel backend until the Render service and SSLCommerz checkout have both been verified. Google sign-in's redirect URI remains on the frontend origin.
 
 Google sign-in is enabled when both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Auth requests should be reverse-proxied by the frontend so OAuth cookies stay first-party. Set `BETTER_AUTH_URL` to the frontend origin (for example, `http://localhost:3000` locally or `https://<frontend-domain>` in production), and include that origin in `CLIENT_URLS`. In Google Cloud Console, add the authorized redirect URI `http://localhost:3000/api/auth/callback/google` locally and `https://<frontend-domain>/api/auth/callback/google` in production. Set both Google credentials in the backend host's environment variables.
 

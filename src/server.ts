@@ -5,7 +5,7 @@ import { env } from "./config/env.js";
 async function startServer(): Promise<void> {
   await connectDatabase();
 
-  app.listen(env.port, () => {
+  app.listen(env.port, "0.0.0.0", () => {
     console.log(`KrishiHaat API listening on port ${env.port}.`);
   });
 }
