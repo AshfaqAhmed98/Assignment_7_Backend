@@ -7,6 +7,7 @@ import {
   getAdminTransactions as fetchAdminTransactions,
   getAdminUsers as fetchAdminUsers,
   paymentStatuses,
+  deleteAdminUser as removeAdminUser,
   setOperatorVerification,
 } from "./admin.service.js";
 
@@ -105,6 +106,37 @@ export async function updateOperatorVerification(
     return;
   }
   response.json({ user });
+}
+
+export async function deleteAdminUser(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  if (!(await requireAdmin(request, response)) || !request.user) return;
+  const id = getId(request, response);
+  if (!id) return;
+
+  const result = await removeAdminUser(id, request.user.id);
+  if (result === "not_found") {
+    response.status(404).json({ message: "User not found." });
+    return;
+  }
+  if (result === "self") {
+    response.status(409).json({ message: "You cannot delete the account you are currently using." });
+    return;
+  }
+  if (result === "last_admin") {
+    response.status(409).json({ message: "The last administrator account cannot be deleted." });
+    return;
+  }
+  if (result === "operator_has_batches") {
+    response.status(409).json({
+      message: "This operator still owns harvest batches. Reassign or remove those batches before deleting the account.",
+    });
+    return;
+  }
+
+  response.json({ message: "User account deleted." });
 }
 
 export async function getAdminBatches(

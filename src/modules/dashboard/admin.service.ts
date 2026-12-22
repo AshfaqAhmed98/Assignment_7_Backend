@@ -1,5 +1,6 @@
 import { ObjectId, type Document } from "mongodb";
 import mongoose from "mongoose";
+import { auth } from "../../auth.js";
 import { authDatabase } from "../../config/auth-database.js";
 import { BatchModel } from "../batches/batch.model.js";
 import { OrderModel } from "../orders/order.model.js";
@@ -178,6 +179,54 @@ export async function setOperatorVerification(id: string, isVerified: boolean) {
     },
   });
   return user ? formatUser(user) : null;
+}
+
+export type DeleteAdminUserResult =
+  | "not_found"
+  | "self"
+  | "last_admin"
+  | "operator_has_batches"
+  | "deleted";
+
+export async function deleteAdminUser(
+  id: string,
+  actorId: string,
+): Promise<DeleteAdminUserResult> {
+  const collection = getUserCollection();
+  const user = await collection.findOne(getUserIdFilter(id), {
+    projection: { _id: 1, id: 1, role: 1, email: 1 },
+  });
+  if (!user) return "not_found";
+
+  const userId = user.id ?? user._id?.toString();
+  if (!userId) throw new Error("The user account has no valid identifier.");
+  if (userId === actorId) return "self";
+
+  if (
+    user.role === "admin" &&
+    (await collection.countDocuments({ role: "admin" })) <= 1
+  ) {
+    return "last_admin";
+  }
+
+  if (user.role === "operator") {
+    const batchOwners: Array<Record<string, string>> = [{ operatorId: userId }];
+    if (user.email) {
+      batchOwners.push({ operatorEmail: user.email.toLowerCase() });
+    }
+    if (await BatchModel.exists({ $or: batchOwners })) {
+      return "operator_has_batches";
+    }
+  }
+
+  const context = await auth.$context;
+  await context.internalAdapter.deleteUser(userId);
+
+  if (await collection.findOne(getUserIdFilter(userId), { projection: { _id: 1 } })) {
+    throw new Error("The user account could not be deleted.");
+  }
+
+  return "deleted";
 }
 
 export async function getAdminBatches(status?: string) {

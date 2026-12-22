@@ -11,6 +11,7 @@ import {
   getAdminOverview,
   getAdminTransactions,
   getAdminUsers,
+  deleteAdminUser,
   updateOperatorVerification,
 } from "./admin.controller.js";
 
@@ -23,6 +24,7 @@ adminRoute.post("/crops", createAdminCrop);
 adminRoute.patch("/crops/:id", updateAdminCrop);
 adminRoute.delete("/crops/:id", deleteAdminCrop);
 adminRoute.get("/users", getAdminUsers);
+adminRoute.delete("/users/:id", deleteAdminUser);
 adminRoute.patch("/users/:id/verification", updateOperatorVerification);
 adminRoute.get("/batches", getAdminBatches);
 adminRoute.get("/transactions", getAdminTransactions);
