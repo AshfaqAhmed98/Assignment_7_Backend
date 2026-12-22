@@ -279,6 +279,20 @@ export async function getAdminBatches(status?: string) {
   });
 }
 
+export async function deleteAdminBatch(batchId: string) {
+  const batch = await BatchModel.findById(batchId).select("_id").lean().exec();
+  if (!batch) return "not_found" as const;
+
+  const protectedOrder = await OrderModel.exists({
+    batchId,
+    status: { $in: ["confirmed", "dispatched", "delivered"] },
+  }).exec();
+  if (protectedOrder) return "has_orders" as const;
+
+  const result = await BatchModel.deleteOne({ _id: batchId }).exec();
+  return result.deletedCount === 1 ? "deleted" as const : "not_found" as const;
+}
+
 export async function getAdminTransactions(status?: PaymentRecordStatus) {
   const match = status ? { status } : {};
   const [transactions, revenue] = await Promise.all([

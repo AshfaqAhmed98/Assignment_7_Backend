@@ -7,6 +7,7 @@ import {
   getAdminTransactions as fetchAdminTransactions,
   getAdminUsers as fetchAdminUsers,
   paymentStatuses,
+  deleteAdminBatch as removeAdminBatch,
   deleteAdminUser as removeAdminUser,
   setOperatorVerification,
 } from "./admin.service.js";
@@ -155,6 +156,29 @@ export async function getAdminBatches(
     return;
   }
   response.json({ batches: await fetchAdminBatches(status) });
+}
+
+export async function deleteAdminBatch(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  if (!(await requireAdmin(request, response))) return;
+  const id = getId(request, response);
+  if (!id) return;
+
+  const result = await removeAdminBatch(id);
+  if (result === "not_found") {
+    response.status(404).json({ message: "Batch not found." });
+    return;
+  }
+  if (result === "has_orders") {
+    response.status(409).json({
+      message: "Batches with confirmed, dispatched, or delivered orders cannot be deleted.",
+    });
+    return;
+  }
+
+  response.status(204).end();
 }
 
 export async function getAdminTransactions(
