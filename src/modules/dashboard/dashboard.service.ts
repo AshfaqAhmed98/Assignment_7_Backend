@@ -100,68 +100,142 @@ async function getValidSalesByBatchIds(batchIds: mongoose.Types.ObjectId[]) {
 }
 
 export async function getOperatorOverview(operatorId: string) {
-  const [overview] = await BatchModel.aggregate<{
-    totalBatches: number;
-    openBatches: number;
-    totalKgSold: number;
-    totalRevenue: number;
-  }>([
-    { $match: { operatorId } },
-    {
-      $lookup: {
-        from: PaymentModel.collection.name,
-        let: { batchId: "$_id" },
-        pipeline: [
-          {
-            $match: {
-              $expr: {
-                $and: [
-                  { $eq: ["$batchId", "$$batchId"] },
-                  { $eq: ["$status", "VALID"] },
-                ],
+  const months = getRecentMonthBuckets(12);
+  const firstMonth = months[0];
+  const lastMonth = months[months.length - 1];
+  if (!firstMonth || !lastMonth) {
+    throw new Error("Recent revenue range could not be calculated.");
+  }
+  const [[overview], monthlyRows] = await Promise.all([
+    BatchModel.aggregate<{
+      totalBatches: number;
+      openBatches: number;
+      totalKgSold: number;
+      totalRevenue: number;
+      batchRevenue: Array<{ label: string; value: number; kilograms: number }>;
+    }>([
+      { $match: { operatorId } },
+      {
+        $lookup: {
+          from: PaymentModel.collection.name,
+          let: { batchId: "$_id" },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ["$batchId", "$$batchId"] },
+                    { $eq: ["$status", "VALID"] },
+                  ],
+                },
               },
             },
-          },
-          {
-            $lookup: {
-              from: OrderModel.collection.name,
-              localField: "tranId",
-              foreignField: "tranId",
-              as: "order",
+            {
+              $lookup: {
+                from: OrderModel.collection.name,
+                localField: "tranId",
+                foreignField: "tranId",
+                as: "order",
+              },
             },
-          },
-          { $unwind: "$order" },
-          {
-            $group: {
-              _id: null,
-              totalKgSold: { $sum: "$order.quantityKg" },
-              totalRevenue: { $sum: "$amount" },
+            { $unwind: "$order" },
+            {
+              $group: {
+                _id: null,
+                totalKgSold: { $sum: "$order.quantityKg" },
+                totalRevenue: { $sum: "$amount" },
+              },
             },
-          },
-        ],
-        as: "sales",
-      },
-    },
-    { $unwind: { path: "$sales", preserveNullAndEmptyArrays: true } },
-    {
-      $group: {
-        _id: null,
-        totalBatches: { $sum: 1 },
-        openBatches: {
-          $sum: { $cond: [{ $eq: ["$status", "open"] }, 1, 0] },
+          ],
+          as: "sales",
         },
-        totalKgSold: { $sum: { $ifNull: ["$sales.totalKgSold", 0] } },
-        totalRevenue: { $sum: { $ifNull: ["$sales.totalRevenue", 0] } },
       },
-    },
-    { $project: { _id: 0 } },
-  ]).exec();
+      { $unwind: { path: "$sales", preserveNullAndEmptyArrays: true } },
+      {
+        $group: {
+          _id: null,
+          totalBatches: { $sum: 1 },
+          openBatches: {
+            $sum: { $cond: [{ $eq: ["$status", "open"] }, 1, 0] },
+          },
+          totalKgSold: { $sum: { $ifNull: ["$sales.totalKgSold", 0] } },
+          totalRevenue: { $sum: { $ifNull: ["$sales.totalRevenue", 0] } },
+          batchRevenue: {
+            $push: {
+              label: "$title",
+              value: { $ifNull: ["$sales.totalRevenue", 0] },
+              kilograms: { $ifNull: ["$sales.totalKgSold", 0] },
+            },
+          },
+        },
+      },
+      { $project: { _id: 0 } },
+    ]).exec(),
+    PaymentModel.aggregate<{
+      _id: string;
+      revenue: number;
+      kilograms: number;
+    }>([
+      {
+        $match: {
+          status: "VALID",
+          createdAt: { $gte: firstMonth.startAt, $lt: lastMonth.endAt },
+        },
+      },
+      {
+        $lookup: {
+          from: BatchModel.collection.name,
+          localField: "batchId",
+          foreignField: "_id",
+          as: "batch",
+        },
+      },
+      { $unwind: "$batch" },
+      { $match: { "batch.operatorId": operatorId } },
+      {
+        $lookup: {
+          from: OrderModel.collection.name,
+          localField: "tranId",
+          foreignField: "tranId",
+          as: "order",
+        },
+      },
+      { $unwind: "$order" },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: "%Y-%m",
+              date: "$createdAt",
+              timezone: "Asia/Dhaka",
+            },
+          },
+          revenue: { $sum: "$amount" },
+          kilograms: { $sum: "$order.quantityKg" },
+        },
+      },
+    ]).exec(),
+  ]);
 
-  return overview ?? {
+  const result = overview ?? {
     totalBatches: 0,
     openBatches: 0,
     totalKgSold: 0,
     totalRevenue: 0,
+    batchRevenue: [],
+  };
+  const performanceByMonth = new Map(monthlyRows.map((row) => [row._id, row]));
+  return {
+    ...result,
+    monthlyPerformance: months.map(({ key, label }) => ({
+      label,
+      revenue: performanceByMonth.get(key)?.revenue ?? 0,
+      kilograms: performanceByMonth.get(key)?.kilograms ?? 0,
+    })),
+    batchRevenue: result.batchRevenue
+      .filter((batch) => batch.value > 0 || batch.kilograms > 0)
+      .sort((left, right) => right.value - left.value)
+      .slice(0, 6),
   };
 }
 
@@ -387,6 +461,12 @@ type BuyerOverview = {
   activeOrders: number;
   totalKgPurchased: number;
   totalSpent: number;
+  monthlySpend: Array<{
+    label: string;
+    value: number;
+    orders: number;
+    kilograms: number;
+  }>;
 };
 
 const emptyBuyerOverview: BuyerOverview = {
@@ -394,35 +474,104 @@ const emptyBuyerOverview: BuyerOverview = {
   activeOrders: 0,
   totalKgPurchased: 0,
   totalSpent: 0,
+  monthlySpend: [],
 };
 
+export function getRecentMonthBuckets(count: number) {
+  const dateParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Dhaka",
+    year: "numeric",
+    month: "numeric",
+  }).formatToParts(new Date());
+  const currentYear = Number(dateParts.find((part) => part.type === "year")?.value);
+  const currentMonth = Number(dateParts.find((part) => part.type === "month")?.value) - 1;
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(Date.UTC(currentYear, currentMonth - count + index + 1, 1));
+    const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+    return {
+      key,
+      startAt: new Date(date.getTime() - 6 * 60 * 60 * 1000),
+      endAt: new Date(
+        Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) -
+          6 * 60 * 60 * 1000,
+      ),
+      label: new Intl.DateTimeFormat("en-BD", {
+        month: "short",
+        timeZone: "UTC",
+      }).format(date),
+    };
+  });
+}
+
 export async function getBuyerOverview(buyerId: string): Promise<BuyerOverview> {
-  const [overview] = await OrderModel.aggregate<BuyerOverview>([
-    { $match: { buyerId } },
-    {
-      $group: {
-        _id: null,
-        totalOrders: { $sum: 1 },
-        activeOrders: {
-          $sum: {
-            $cond: [{ $in: ["$status", ["confirmed", "dispatched"]] }, 1, 0],
+  const months = getRecentMonthBuckets(6);
+  const firstMonth = months[0];
+  if (!firstMonth) throw new Error("Recent month range could not be calculated.");
+  const [overviewRows, monthlyRows] = await Promise.all([
+    OrderModel.aggregate<Omit<BuyerOverview, "monthlySpend">>([
+      { $match: { buyerId } },
+      {
+        $group: {
+          _id: null,
+          totalOrders: { $sum: 1 },
+          activeOrders: {
+            $sum: {
+              $cond: [{ $in: ["$status", ["confirmed", "dispatched"]] }, 1, 0],
+            },
           },
-        },
-        totalKgPurchased: {
-          $sum: {
-            $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$quantityKg", 0],
+          totalKgPurchased: {
+            $sum: {
+              $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$quantityKg", 0],
+            },
           },
-        },
-        totalSpent: {
-          $sum: {
-            $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$totalAmount", 0],
+          totalSpent: {
+            $sum: {
+              $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$totalAmount", 0],
+            },
           },
         },
       },
-    },
-    { $project: { _id: 0 } },
+      { $project: { _id: 0 } },
+    ]).exec(),
+    OrderModel.aggregate<{
+      _id: string;
+      value: number;
+      orders: number;
+      kilograms: number;
+    }>([
+      {
+        $match: {
+          buyerId,
+          paymentStatus: "paid",
+          createdAt: { $gte: firstMonth.startAt },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: "%Y-%m",
+              date: "$createdAt",
+              timezone: "Asia/Dhaka",
+            },
+          },
+          value: { $sum: "$totalAmount" },
+          orders: { $sum: 1 },
+          kilograms: { $sum: "$quantityKg" },
+        },
+      },
+    ]).exec(),
   ]);
-  return overview ?? emptyBuyerOverview;
+  const activityByMonth = new Map(monthlyRows.map((row) => [row._id, row]));
+  return {
+    ...(overviewRows[0] ?? emptyBuyerOverview),
+    monthlySpend: months.map(({ key, label }) => ({
+      label,
+      value: activityByMonth.get(key)?.value ?? 0,
+      orders: activityByMonth.get(key)?.orders ?? 0,
+      kilograms: activityByMonth.get(key)?.kilograms ?? 0,
+    })),
+  };
 }
 
 const orderStatuses: OrderStatus[] = [

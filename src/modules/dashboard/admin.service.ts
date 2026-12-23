@@ -5,6 +5,7 @@ import { authDatabase } from "../../config/auth-database.js";
 import { BatchModel } from "../batches/batch.model.js";
 import { OrderModel } from "../orders/order.model.js";
 import { PaymentModel, type PaymentRecordStatus } from "../payments/payment.model.js";
+import { getRecentMonthBuckets } from "./dashboard.service.js";
 
 type UserRecord = Document & {
   _id?: ObjectId | string;
@@ -43,6 +44,12 @@ function getUserCollection() {
 
 export async function getAdminOverview() {
   const users = getUserCollection();
+  const months = getRecentMonthBuckets(12);
+  const firstMonth = months[0];
+  const lastMonth = months[months.length - 1];
+  if (!firstMonth || !lastMonth) {
+    throw new Error("Recent revenue range could not be calculated.");
+  }
   const [userStats, batchStats, paymentStats] = await Promise.all([
     users.aggregate<{
       totalUsers: number;
@@ -80,7 +87,12 @@ export async function getAdminOverview() {
     ]).exec(),
     PaymentModel.aggregate<{
       revenue: Array<{ value: number }>;
-      chart: Array<{ label: string; value: number }>;
+      chart: Array<{ label: string; value: number; paymentCount: number }>;
+      monthlyRevenue: Array<{
+        _id: string;
+        revenue: number;
+        payments: number;
+      }>;
     }>([
       { $match: { status: "VALID" } },
       {
@@ -107,10 +119,31 @@ export async function getAdminOverview() {
               $group: {
                 _id: { $ifNull: ["$batch.category", "Produce"] },
                 value: { $sum: "$amount" },
+                paymentCount: { $sum: 1 },
               },
             },
             { $sort: { value: -1, _id: 1 } },
-            { $project: { _id: 0, label: "$_id", value: 1 } },
+            { $project: { _id: 0, label: "$_id", value: 1, paymentCount: 1 } },
+          ],
+          monthlyRevenue: [
+            {
+              $match: {
+                createdAt: { $gte: firstMonth.startAt, $lt: lastMonth.endAt },
+              },
+            },
+            {
+              $group: {
+                _id: {
+                  $dateToString: {
+                    format: "%Y-%m",
+                    date: "$createdAt",
+                    timezone: "Asia/Dhaka",
+                  },
+                },
+                revenue: { $sum: "$amount" },
+                payments: { $sum: 1 },
+              },
+            },
           ],
         },
       },
@@ -119,6 +152,9 @@ export async function getAdminOverview() {
 
   const userOverview = userStats[0];
   const stats = paymentStats[0];
+  const monthlyRevenueByMonth = new Map(
+    stats?.monthlyRevenue.map((month) => [month._id, month]) ?? [],
+  );
   return {
     totalUsers: userOverview?.totalUsers ?? 0,
     totalOperators: userOverview?.totalOperators ?? 0,
@@ -127,6 +163,11 @@ export async function getAdminOverview() {
     totalBatches: batchStats[0]?.totalBatches ?? 0,
     totalRevenue: stats?.revenue[0]?.value ?? 0,
     chart: stats?.chart ?? [],
+    monthlyRevenue: months.map(({ key, label }) => ({
+      label,
+      revenue: monthlyRevenueByMonth.get(key)?.revenue ?? 0,
+      payments: monthlyRevenueByMonth.get(key)?.payments ?? 0,
+    })),
   };
 }
 
